@@ -178,7 +178,7 @@ struct PBRSource : ISurfaceSource
     LightSample light(uint i, SurfaceSample s)
     {
         LightSample light = LightSample();
-        light.radiance = lightRadiance(sceneLights.lights[i], s.position, light.direction);
+        light.irradiance = lightIrradiance(sceneLights.lights[i], s.position, light.direction);
         return light;
     }
     float3 ambientRadiance(SurfaceSample s) { return float3(params.ambientRadiance); }

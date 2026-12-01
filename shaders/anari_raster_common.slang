@@ -169,7 +169,7 @@ public struct SceneLights
     public SceneLight lights[kMaxLights];
 };
 
-public float3 lightRadiance(SceneLight l, float3 position, out float3 L)
+public float3 lightIrradiance(SceneLight l, float3 position, out float3 L)
 {
     if (l.type == 0u) {
         L = -l.direction;

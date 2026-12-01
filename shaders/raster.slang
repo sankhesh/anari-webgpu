@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import anari_raster_common;
-import slangkit_core;
 import slangkit_surface;
 
 type_param M : IMaterial;
@@ -12,27 +11,11 @@ type_param O : ISurfaceOutput;
 type_param V : IVertexModifier;
 type_param H : IShaderHooks;
 typealias Default_IMaterial       = HostDrivenMaterial;
-typealias Default_ILightingModel  = PhysicalLambertLighting;
+typealias Default_ILightingModel  = LambertLighting;
 typealias Default_INormalModifier = GeometricNormal;
 typealias Default_ISurfaceOutput  = StandardOutput;
 typealias Default_IVertexModifier = IdentityVertex;
 typealias Default_IShaderHooks    = DefaultHooks;
-
-struct PhysicalLambertLighting : ILightingModel
-{
-    float3 direct(MaterialSample m, SurfaceSample s, LightSample light)
-    {
-        return LambertLighting().direct(m, s, light) / PI;
-    }
-    float3 ambient(MaterialSample m, SurfaceSample s, float3 ambientRadiance)
-    {
-        return LambertLighting().ambient(m, s, ambientRadiance);
-    }
-    float3 resolve(float3 radiance, MaterialSample m)
-    {
-        return LambertLighting().resolve(radiance, m);
-    }
-};
 
 struct RasterUniforms
 {
@@ -178,7 +161,7 @@ struct RasterSource : ISurfaceSource
     LightSample light(uint i, SurfaceSample s)
     {
         LightSample light = LightSample();
-        light.radiance = lightRadiance(sceneLights.lights[i], s.position, light.direction);
+        light.irradiance = lightIrradiance(sceneLights.lights[i], s.position, light.direction);
         return light;
     }
     float3 ambientRadiance(SurfaceSample s) { return float3(params.ambientRadiance); }

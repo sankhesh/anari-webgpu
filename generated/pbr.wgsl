@@ -321,18 +321,18 @@ fn LinearCookTorranceLighting_ambient_0( m_2 : MaterialSample_0,  s_6 : SurfaceS
 struct LightSample_0
 {
      direction_1 : vec3<f32>,
-     radiance_0 : vec3<f32>,
+     irradiance_0 : vec3<f32>,
 };
 
-fn LightSample_x24init_0( direction_2 : vec3<f32>,  radiance_1 : vec3<f32>) -> LightSample_0
+fn LightSample_x24init_0( direction_2 : vec3<f32>,  irradiance_1 : vec3<f32>) -> LightSample_0
 {
     var _S3 : LightSample_0;
     _S3.direction_1 = direction_2;
-    _S3.radiance_0 = radiance_1;
+    _S3.irradiance_0 = irradiance_1;
     return _S3;
 }
 
-fn lightRadiance_0( l_0 : ptr<function, SceneLight_std140_0>,  position_3 : vec3<f32>,  L_0 : ptr<function, vec3<f32>>) -> vec3<f32>
+fn lightIrradiance_0( l_0 : ptr<function, SceneLight_std140_0>,  position_3 : vec3<f32>,  L_0 : ptr<function, vec3<f32>>) -> vec3<f32>
 {
     var _S4 : u32 = (*l_0).type_0;
     if(((*l_0).type_0) == u32(0))
@@ -374,12 +374,12 @@ fn lightRadiance_0( l_0 : ptr<function, SceneLight_std140_0>,  position_3 : vec3
 
 fn PBRSource_light_0( this_4 : PBRSource_0,  i_0 : u32,  s_7 : SurfaceSample_0) -> LightSample_0
 {
-    var light_0 : LightSample_0 = LightSample_x24init_0(vec3<f32>(0.0f, 0.0f, 1.0f), vec3<f32>(1.0f));
+    var light_0 : LightSample_0 = LightSample_x24init_0(vec3<f32>(0.0f, 0.0f, 1.0f), vec3<f32>(3.14159274101257324f));
     var _S8 : SceneLight_std140_0 = sceneLights_0.lights_0.data_1[i_0];
     var _S9 : vec3<f32> = light_0.direction_1;
-    var _S10 : vec3<f32> = lightRadiance_0(&(_S8), s_7.position_2, &(_S9));
+    var _S10 : vec3<f32> = lightIrradiance_0(&(_S8), s_7.position_2, &(_S9));
     light_0.direction_1 = _S9;
-    light_0.radiance_0 = _S10;
+    light_0.irradiance_0 = _S10;
     return light_0;
 }
 
@@ -410,7 +410,7 @@ fn CookTorranceLighting_direct_0( m_3 : MaterialSample_0,  s_8 : SurfaceSample_0
     var _S12 : f32 = max(dot(s_8.normal_1, s_8.viewDir_0), 0.00009999999747379f);
     var _S13 : f32 = m_3.roughness_1;
     var F_0 : vec3<f32> = CookTorranceLighting_F_Schlick_0(max(dot(H_0, s_8.viewDir_0), 0.0f), mix(vec3<f32>(0.03999999910593033f), m_3.baseColor_2, vec3<f32>(m_3.metallic_1)));
-    return ((vec3<f32>(1.0f) - F_0) * vec3<f32>((1.0f - m_3.metallic_1)) * m_3.baseColor_2 / vec3<f32>(3.14159274101257324f) + vec3<f32>((CookTorranceLighting_D_GGX_0(max(dot(s_8.normal_1, H_0), 0.0f), _S13 * _S13) * (CookTorranceLighting_G_SchlickGGX_0(_S12, m_3.roughness_1) * CookTorranceLighting_G_SchlickGGX_0(_S11, m_3.roughness_1)))) * F_0 / vec3<f32>((4.0f * _S12 * _S11 + 0.00009999999747379f))) * light_1.radiance_0 * vec3<f32>(_S11);
+    return ((vec3<f32>(1.0f) - F_0) * vec3<f32>((1.0f - m_3.metallic_1)) * m_3.baseColor_2 / vec3<f32>(3.14159274101257324f) + vec3<f32>((CookTorranceLighting_D_GGX_0(max(dot(s_8.normal_1, H_0), 0.0f), _S13 * _S13) * (CookTorranceLighting_G_SchlickGGX_0(_S12, m_3.roughness_1) * CookTorranceLighting_G_SchlickGGX_0(_S11, m_3.roughness_1)))) * F_0 / vec3<f32>((4.0f * _S12 * _S11 + 0.00009999999747379f))) * light_1.irradiance_0 * vec3<f32>(_S11);
 }
 
 fn LinearCookTorranceLighting_direct_0( m_4 : MaterialSample_0,  s_9 : SurfaceSample_0,  light_2 : LightSample_0) -> vec3<f32>
@@ -418,9 +418,9 @@ fn LinearCookTorranceLighting_direct_0( m_4 : MaterialSample_0,  s_9 : SurfaceSa
     return CookTorranceLighting_direct_0(m_4, s_9, light_2);
 }
 
-fn LinearCookTorranceLighting_resolve_0( radiance_2 : vec3<f32>,  m_5 : MaterialSample_0) -> vec3<f32>
+fn LinearCookTorranceLighting_resolve_0( radiance_0 : vec3<f32>,  m_5 : MaterialSample_0) -> vec3<f32>
 {
-    return radiance_2;
+    return radiance_0;
 }
 
 fn PBRSource_opacity_0( this_5 : PBRSource_0,  m_6 : MaterialSample_0,  color_3 : ptr<function, vec4<f32>>) -> bool
@@ -462,7 +462,7 @@ fn surfaceShade_0( source_0 : PBRSource_0,  f_8 : ptr<function, FragmentContext_
     {
         var _S16 : vec3<f32> = LinearCookTorranceLighting_ambient_0(_S15, _S14, PBRSource_ambientRadiance_0(source_0, _S14));
         var i_1 : u32 = u32(0);
-        var radiance_3 : vec3<f32> = _S16;
+        var radiance_1 : vec3<f32> = _S16;
         for(;;)
         {
             if(i_1 < lights_1)
@@ -472,11 +472,11 @@ fn surfaceShade_0( source_0 : PBRSource_0,  f_8 : ptr<function, FragmentContext_
             {
                 break;
             }
-            var radiance_4 : vec3<f32> = radiance_3 + LinearCookTorranceLighting_direct_0(_S15, _S14, PBRSource_light_0(source_0, i_1, _S14));
+            var radiance_2 : vec3<f32> = radiance_1 + LinearCookTorranceLighting_direct_0(_S15, _S14, PBRSource_light_0(source_0, i_1, _S14));
             i_1 = i_1 + u32(1);
-            radiance_3 = radiance_4;
+            radiance_1 = radiance_2;
         }
-        (*f_8).color_0 = vec4<f32>(LinearCookTorranceLighting_resolve_0(radiance_3, _S15) + _S15.emissive_2, _S15.opacity_2);
+        (*f_8).color_0 = vec4<f32>(LinearCookTorranceLighting_resolve_0(radiance_1, _S15) + _S15.emissive_2, _S15.opacity_2);
     }
     var _S17 : vec4<f32> = (*f_8).color_0;
     var opaque_0 : bool = PBRSource_opacity_0(source_0, _S15, &(_S17));

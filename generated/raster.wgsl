@@ -312,26 +312,21 @@ fn LambertLighting_ambient_0( m_1 : MaterialSample_0,  s_5 : SurfaceSample_0,  a
     return m_1.baseColor_1 * ambientRadiance_1;
 }
 
-fn PhysicalLambertLighting_ambient_0( m_2 : MaterialSample_0,  s_6 : SurfaceSample_0,  ambientRadiance_2 : vec3<f32>) -> vec3<f32>
-{
-    return LambertLighting_ambient_0(m_2, s_6, ambientRadiance_2);
-}
-
 struct LightSample_0
 {
      direction_1 : vec3<f32>,
-     radiance_0 : vec3<f32>,
+     irradiance_0 : vec3<f32>,
 };
 
-fn LightSample_x24init_0( direction_2 : vec3<f32>,  radiance_1 : vec3<f32>) -> LightSample_0
+fn LightSample_x24init_0( direction_2 : vec3<f32>,  irradiance_1 : vec3<f32>) -> LightSample_0
 {
     var _S3 : LightSample_0;
     _S3.direction_1 = direction_2;
-    _S3.radiance_0 = radiance_1;
+    _S3.irradiance_0 = irradiance_1;
     return _S3;
 }
 
-fn lightRadiance_0( l_0 : ptr<function, SceneLight_std140_0>,  position_3 : vec3<f32>,  L_0 : ptr<function, vec3<f32>>) -> vec3<f32>
+fn lightIrradiance_0( l_0 : ptr<function, SceneLight_std140_0>,  position_3 : vec3<f32>,  L_0 : ptr<function, vec3<f32>>) -> vec3<f32>
 {
     var _S4 : u32 = (*l_0).type_0;
     if(((*l_0).type_0) == u32(0))
@@ -371,42 +366,32 @@ fn lightRadiance_0( l_0 : ptr<function, SceneLight_std140_0>,  position_3 : vec3
     return (*l_0).emission_0 * vec3<f32>((weight_0 / _S5));
 }
 
-fn RasterSource_light_0( this_4 : RasterSource_0,  i_0 : u32,  s_7 : SurfaceSample_0) -> LightSample_0
+fn RasterSource_light_0( this_4 : RasterSource_0,  i_0 : u32,  s_6 : SurfaceSample_0) -> LightSample_0
 {
-    var light_0 : LightSample_0 = LightSample_x24init_0(vec3<f32>(0.0f, 0.0f, 1.0f), vec3<f32>(1.0f));
+    var light_0 : LightSample_0 = LightSample_x24init_0(vec3<f32>(0.0f, 0.0f, 1.0f), vec3<f32>(3.14159274101257324f));
     var _S8 : SceneLight_std140_0 = sceneLights_0.lights_0.data_1[i_0];
     var _S9 : vec3<f32> = light_0.direction_1;
-    var _S10 : vec3<f32> = lightRadiance_0(&(_S8), s_7.position_2, &(_S9));
+    var _S10 : vec3<f32> = lightIrradiance_0(&(_S8), s_6.position_2, &(_S9));
     light_0.direction_1 = _S9;
-    light_0.radiance_0 = _S10;
+    light_0.irradiance_0 = _S10;
     return light_0;
 }
 
-fn LambertLighting_direct_0( m_3 : MaterialSample_0,  s_8 : SurfaceSample_0,  light_1 : LightSample_0) -> vec3<f32>
+fn LambertLighting_direct_0( m_2 : MaterialSample_0,  s_7 : SurfaceSample_0,  light_1 : LightSample_0) -> vec3<f32>
 {
-    return m_3.baseColor_1 * light_1.radiance_0 * vec3<f32>(max(dot(s_8.normal_1, light_1.direction_1), 0.0f));
+    return m_2.baseColor_1 / vec3<f32>(3.14159274101257324f) * light_1.irradiance_0 * vec3<f32>(max(dot(s_7.normal_1, light_1.direction_1), 0.0f));
 }
 
-fn PhysicalLambertLighting_direct_0( m_4 : MaterialSample_0,  s_9 : SurfaceSample_0,  light_2 : LightSample_0) -> vec3<f32>
+fn LambertLighting_resolve_0( radiance_0 : vec3<f32>,  m_3 : MaterialSample_0) -> vec3<f32>
 {
-    return LambertLighting_direct_0(m_4, s_9, light_2) / vec3<f32>(3.14159274101257324f);
+    return min(radiance_0, m_3.baseColor_1);
 }
 
-fn LambertLighting_resolve_0( radiance_2 : vec3<f32>,  m_5 : MaterialSample_0) -> vec3<f32>
-{
-    return min(radiance_2, m_5.baseColor_1);
-}
-
-fn PhysicalLambertLighting_resolve_0( radiance_3 : vec3<f32>,  m_6 : MaterialSample_0) -> vec3<f32>
-{
-    return LambertLighting_resolve_0(radiance_3, m_6);
-}
-
-fn RasterSource_opacity_0( this_5 : RasterSource_0,  m_7 : MaterialSample_0,  color_3 : ptr<function, vec4<f32>>) -> bool
+fn RasterSource_opacity_0( this_5 : RasterSource_0,  m_4 : MaterialSample_0,  color_3 : ptr<function, vec4<f32>>) -> bool
 {
     if((params_0.alphaMode_0) == u32(2))
     {
-        if((m_7.opacity_2) < (params_0.alphaCutoff_0))
+        if((m_4.opacity_2) < (params_0.alphaCutoff_0))
         {
             return false;
         }
@@ -422,15 +407,15 @@ fn RasterSource_opacity_0( this_5 : RasterSource_0,  m_7 : MaterialSample_0,  co
     return true;
 }
 
-fn StandardOutput_finish_0( color_4 : vec4<f32>,  m_8 : MaterialSample_0,  s_10 : SurfaceSample_0) -> vec4<f32>
+fn StandardOutput_finish_0( color_4 : vec4<f32>,  m_5 : MaterialSample_0,  s_8 : SurfaceSample_0) -> vec4<f32>
 {
     return color_4;
 }
 
-fn surfaceShade_0( source_0 : RasterSource_0,  f_8 : ptr<function, FragmentContext_0>,  s_11 : SurfaceSample_0) -> bool
+fn surfaceShade_0( source_0 : RasterSource_0,  f_8 : ptr<function, FragmentContext_0>,  s_9 : SurfaceSample_0) -> bool
 {
-    var _S11 : SurfaceSample_0 = s_11;
-    _S11.normal_1 = GeometricNormal_normal_0(s_11);
+    var _S11 : SurfaceSample_0 = s_9;
+    _S11.normal_1 = GeometricNormal_normal_0(s_9);
     var _S12 : MaterialSample_0 = HostDrivenMaterial_evaluate_0(_S11);
     var lights_1 : u32 = RasterSource_lightCount_0(source_0, _S11);
     if(lights_1 == u32(0))
@@ -439,9 +424,9 @@ fn surfaceShade_0( source_0 : RasterSource_0,  f_8 : ptr<function, FragmentConte
     }
     else
     {
-        var _S13 : vec3<f32> = PhysicalLambertLighting_ambient_0(_S12, _S11, RasterSource_ambientRadiance_0(source_0, _S11));
+        var _S13 : vec3<f32> = LambertLighting_ambient_0(_S12, _S11, RasterSource_ambientRadiance_0(source_0, _S11));
         var i_1 : u32 = u32(0);
-        var radiance_4 : vec3<f32> = _S13;
+        var radiance_1 : vec3<f32> = _S13;
         for(;;)
         {
             if(i_1 < lights_1)
@@ -451,11 +436,11 @@ fn surfaceShade_0( source_0 : RasterSource_0,  f_8 : ptr<function, FragmentConte
             {
                 break;
             }
-            var radiance_5 : vec3<f32> = radiance_4 + PhysicalLambertLighting_direct_0(_S12, _S11, RasterSource_light_0(source_0, i_1, _S11));
+            var radiance_2 : vec3<f32> = radiance_1 + LambertLighting_direct_0(_S12, _S11, RasterSource_light_0(source_0, i_1, _S11));
             i_1 = i_1 + u32(1);
-            radiance_4 = radiance_5;
+            radiance_1 = radiance_2;
         }
-        (*f_8).color_0 = vec4<f32>(PhysicalLambertLighting_resolve_0(radiance_4, _S12) + _S12.emissive_1, _S12.opacity_2);
+        (*f_8).color_0 = vec4<f32>(LambertLighting_resolve_0(radiance_1, _S12) + _S12.emissive_1, _S12.opacity_2);
     }
     var _S14 : vec4<f32> = (*f_8).color_0;
     var opaque_0 : bool = RasterSource_opacity_0(source_0, _S12, &(_S14));
@@ -710,30 +695,30 @@ fn surfaceSample_0( f_11 : FragmentContext_0) -> SurfaceSample_0
 {
     var _S51 : vec3<f32> = vec3<f32>(0.0f);
     const _S52 : vec3<f32> = vec3<f32>(0.0f, 0.0f, 1.0f);
-    var s_12 : SurfaceSample_0 = SurfaceSample_x24init_0(_S51, _S52, _S51, _S52, vec2<f32>(0.0f), 0.0f, vec4<f32>(0.0f), u32(0), u32(0), true, vec4<u32>(u32(0)), CameraSample_x24init_0(mat4x4<f32>(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f), false), HostMaterial_x24init_0(vec3<f32>(1.0f), 1.0f, 0.0f, 1.0f, _S51, _S51, _S51, 1.0f));
+    var s_10 : SurfaceSample_0 = SurfaceSample_x24init_0(_S51, _S52, _S51, _S52, vec2<f32>(0.0f), 0.0f, vec4<f32>(0.0f), u32(0), u32(0), true, vec4<u32>(u32(0)), CameraSample_x24init_0(mat4x4<f32>(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f), false), HostMaterial_x24init_0(vec3<f32>(1.0f), 1.0f, 0.0f, 1.0f, _S51, _S51, _S51, 1.0f));
     var _S53 : vec3<f32> = f_11.positionVC_0.xyz;
-    s_12.position_2 = _S53;
-    s_12.normal_1 = f_11.normalVC_0;
-    s_12.tangent_1 = f_11.tangentVC_0;
-    s_12.viewDir_0 = normalize((vec3<f32>(0) - _S53));
-    s_12.uv_3 = f_11.uv_0;
-    s_12.fragCoord_1 = f_11.fragCoord_0;
-    s_12.primitiveId_3 = f_11.primitiveId_0;
-    s_12.cellId_3 = f_11.cellId_0;
-    s_12.frontFacing_1 = f_11.frontFacing_0;
-    s_12.host_0.baseColor_0 = f_11.diffuseColor_0;
-    s_12.host_0.ambientColor_1 = f_11.ambientColor_0;
-    s_12.host_0.specularColor_1 = f_11.specularColor_0;
-    s_12.host_0.specularPower_1 = f_11.specularPower_0;
-    s_12.host_0.opacity_1 = f_11.opacity_0;
-    return s_12;
+    s_10.position_2 = _S53;
+    s_10.normal_1 = f_11.normalVC_0;
+    s_10.tangent_1 = f_11.tangentVC_0;
+    s_10.viewDir_0 = normalize((vec3<f32>(0) - _S53));
+    s_10.uv_3 = f_11.uv_0;
+    s_10.fragCoord_1 = f_11.fragCoord_0;
+    s_10.primitiveId_3 = f_11.primitiveId_0;
+    s_10.cellId_3 = f_11.cellId_0;
+    s_10.frontFacing_1 = f_11.frontFacing_0;
+    s_10.host_0.baseColor_0 = f_11.diffuseColor_0;
+    s_10.host_0.ambientColor_1 = f_11.ambientColor_0;
+    s_10.host_0.specularColor_1 = f_11.specularColor_0;
+    s_10.host_0.specularPower_1 = f_11.specularPower_0;
+    s_10.host_0.opacity_1 = f_11.opacity_0;
+    return s_10;
 }
 
 fn RasterSource_sample_0( this_7 : RasterSource_0,  f_12 : FragmentContext_0) -> SurfaceSample_0
 {
-    var s_13 : SurfaceSample_0 = surfaceSample_0(f_12);
-    s_13.position_2 = (((vec4<f32>(f_12.positionVC_0.xyz, 1.0f)) * (mat4x4<f32>(params_0.modelView_0.data_0[i32(0)][i32(0)], params_0.modelView_0.data_0[i32(1)][i32(0)], params_0.modelView_0.data_0[i32(2)][i32(0)], params_0.modelView_0.data_0[i32(3)][i32(0)], params_0.modelView_0.data_0[i32(0)][i32(1)], params_0.modelView_0.data_0[i32(1)][i32(1)], params_0.modelView_0.data_0[i32(2)][i32(1)], params_0.modelView_0.data_0[i32(3)][i32(1)], params_0.modelView_0.data_0[i32(0)][i32(2)], params_0.modelView_0.data_0[i32(1)][i32(2)], params_0.modelView_0.data_0[i32(2)][i32(2)], params_0.modelView_0.data_0[i32(3)][i32(2)], params_0.modelView_0.data_0[i32(0)][i32(3)], params_0.modelView_0.data_0[i32(1)][i32(3)], params_0.modelView_0.data_0[i32(2)][i32(3)], params_0.modelView_0.data_0[i32(3)][i32(3)])))).xyz;
-    s_13.normal_1 = normalize((((vec4<f32>(f_12.normalVC_0, 0.0f)) * (mat4x4<f32>(params_0.normalMatrix_0.data_0[i32(0)][i32(0)], params_0.normalMatrix_0.data_0[i32(1)][i32(0)], params_0.normalMatrix_0.data_0[i32(2)][i32(0)], params_0.normalMatrix_0.data_0[i32(3)][i32(0)], params_0.normalMatrix_0.data_0[i32(0)][i32(1)], params_0.normalMatrix_0.data_0[i32(1)][i32(1)], params_0.normalMatrix_0.data_0[i32(2)][i32(1)], params_0.normalMatrix_0.data_0[i32(3)][i32(1)], params_0.normalMatrix_0.data_0[i32(0)][i32(2)], params_0.normalMatrix_0.data_0[i32(1)][i32(2)], params_0.normalMatrix_0.data_0[i32(2)][i32(2)], params_0.normalMatrix_0.data_0[i32(3)][i32(2)], params_0.normalMatrix_0.data_0[i32(0)][i32(3)], params_0.normalMatrix_0.data_0[i32(1)][i32(3)], params_0.normalMatrix_0.data_0[i32(2)][i32(3)], params_0.normalMatrix_0.data_0[i32(3)][i32(3)])))).xyz);
+    var s_11 : SurfaceSample_0 = surfaceSample_0(f_12);
+    s_11.position_2 = (((vec4<f32>(f_12.positionVC_0.xyz, 1.0f)) * (mat4x4<f32>(params_0.modelView_0.data_0[i32(0)][i32(0)], params_0.modelView_0.data_0[i32(1)][i32(0)], params_0.modelView_0.data_0[i32(2)][i32(0)], params_0.modelView_0.data_0[i32(3)][i32(0)], params_0.modelView_0.data_0[i32(0)][i32(1)], params_0.modelView_0.data_0[i32(1)][i32(1)], params_0.modelView_0.data_0[i32(2)][i32(1)], params_0.modelView_0.data_0[i32(3)][i32(1)], params_0.modelView_0.data_0[i32(0)][i32(2)], params_0.modelView_0.data_0[i32(1)][i32(2)], params_0.modelView_0.data_0[i32(2)][i32(2)], params_0.modelView_0.data_0[i32(3)][i32(2)], params_0.modelView_0.data_0[i32(0)][i32(3)], params_0.modelView_0.data_0[i32(1)][i32(3)], params_0.modelView_0.data_0[i32(2)][i32(3)], params_0.modelView_0.data_0[i32(3)][i32(3)])))).xyz;
+    s_11.normal_1 = normalize((((vec4<f32>(f_12.normalVC_0, 0.0f)) * (mat4x4<f32>(params_0.normalMatrix_0.data_0[i32(0)][i32(0)], params_0.normalMatrix_0.data_0[i32(1)][i32(0)], params_0.normalMatrix_0.data_0[i32(2)][i32(0)], params_0.normalMatrix_0.data_0[i32(3)][i32(0)], params_0.normalMatrix_0.data_0[i32(0)][i32(1)], params_0.normalMatrix_0.data_0[i32(1)][i32(1)], params_0.normalMatrix_0.data_0[i32(2)][i32(1)], params_0.normalMatrix_0.data_0[i32(3)][i32(1)], params_0.normalMatrix_0.data_0[i32(0)][i32(2)], params_0.normalMatrix_0.data_0[i32(1)][i32(2)], params_0.normalMatrix_0.data_0[i32(2)][i32(2)], params_0.normalMatrix_0.data_0[i32(3)][i32(2)], params_0.normalMatrix_0.data_0[i32(0)][i32(3)], params_0.normalMatrix_0.data_0[i32(1)][i32(3)], params_0.normalMatrix_0.data_0[i32(2)][i32(3)], params_0.normalMatrix_0.data_0[i32(3)][i32(3)])))).xyz);
     var _S54 : vec3<f32>;
     if((params_0.parallel_0) != u32(0))
     {
@@ -741,25 +726,25 @@ fn RasterSource_sample_0( this_7 : RasterSource_0,  f_12 : FragmentContext_0) ->
     }
     else
     {
-        _S54 = normalize((vec3<f32>(0) - s_13.position_2));
+        _S54 = normalize((vec3<f32>(0) - s_11.position_2));
     }
-    s_13.viewDir_0 = _S54;
-    s_13.camera_0.shadingToClip_0 = mat4x4<f32>(params_0.projection_0.data_0[i32(0)][i32(0)], params_0.projection_0.data_0[i32(1)][i32(0)], params_0.projection_0.data_0[i32(2)][i32(0)], params_0.projection_0.data_0[i32(3)][i32(0)], params_0.projection_0.data_0[i32(0)][i32(1)], params_0.projection_0.data_0[i32(1)][i32(1)], params_0.projection_0.data_0[i32(2)][i32(1)], params_0.projection_0.data_0[i32(3)][i32(1)], params_0.projection_0.data_0[i32(0)][i32(2)], params_0.projection_0.data_0[i32(1)][i32(2)], params_0.projection_0.data_0[i32(2)][i32(2)], params_0.projection_0.data_0[i32(3)][i32(2)], params_0.projection_0.data_0[i32(0)][i32(3)], params_0.projection_0.data_0[i32(1)][i32(3)], params_0.projection_0.data_0[i32(2)][i32(3)], params_0.projection_0.data_0[i32(3)][i32(3)]);
-    s_13.camera_0.parallel_1 = (params_0.parallel_0) != u32(0);
-    return s_13;
+    s_11.viewDir_0 = _S54;
+    s_11.camera_0.shadingToClip_0 = mat4x4<f32>(params_0.projection_0.data_0[i32(0)][i32(0)], params_0.projection_0.data_0[i32(1)][i32(0)], params_0.projection_0.data_0[i32(2)][i32(0)], params_0.projection_0.data_0[i32(3)][i32(0)], params_0.projection_0.data_0[i32(0)][i32(1)], params_0.projection_0.data_0[i32(1)][i32(1)], params_0.projection_0.data_0[i32(2)][i32(1)], params_0.projection_0.data_0[i32(3)][i32(1)], params_0.projection_0.data_0[i32(0)][i32(2)], params_0.projection_0.data_0[i32(1)][i32(2)], params_0.projection_0.data_0[i32(2)][i32(2)], params_0.projection_0.data_0[i32(3)][i32(2)], params_0.projection_0.data_0[i32(0)][i32(3)], params_0.projection_0.data_0[i32(1)][i32(3)], params_0.projection_0.data_0[i32(2)][i32(3)], params_0.projection_0.data_0[i32(3)][i32(3)]);
+    s_11.camera_0.parallel_1 = (params_0.parallel_0) != u32(0);
+    return s_11;
 }
 
-fn StandardOutput_keep_0( s_14 : SurfaceSample_0) -> bool
+fn StandardOutput_keep_0( s_12 : SurfaceSample_0) -> bool
 {
     return true;
 }
 
-fn StandardOutput_depth_0( depth_2 : f32,  s_15 : SurfaceSample_0) -> f32
+fn StandardOutput_depth_0( depth_2 : f32,  s_13 : SurfaceSample_0) -> f32
 {
     return depth_2;
 }
 
-fn surfaceCoverage_0( source_1 : RasterSource_0,  f_13 : ptr<function, FragmentContext_0>,  s_16 : ptr<function, SurfaceSample_0>) -> bool
+fn surfaceCoverage_0( source_1 : RasterSource_0,  f_13 : ptr<function, FragmentContext_0>,  s_14 : ptr<function, SurfaceSample_0>) -> bool
 {
     var _S55 : bool = IShaderHooks_clipx24defaultImpl_0(&((*f_13)));
     RasterSource_colors_0(source_1, &((*f_13)));
@@ -767,7 +752,7 @@ fn surfaceCoverage_0( source_1 : RasterSource_0,  f_13 : ptr<function, FragmentC
     ISurfaceSource_geometryx24defaultImpl_0(source_1, &((*f_13)));
     IShaderHooks_normalx24defaultImpl_0(&((*f_13)));
     var _S56 : SurfaceSample_0 = RasterSource_sample_0(source_1, (*f_13));
-    (*s_16) = _S56;
+    (*s_14) = _S56;
     var covered_0 : bool;
     if(!StandardOutput_keep_0(_S56))
     {
@@ -777,7 +762,7 @@ fn surfaceCoverage_0( source_1 : RasterSource_0,  f_13 : ptr<function, FragmentC
     {
         covered_0 = _S55;
     }
-    (*f_13).depth_1 = StandardOutput_depth_0(ISurfaceSource_depthx24defaultImpl_0(source_1, (*f_13), (*s_16)), (*s_16));
+    (*f_13).depth_1 = StandardOutput_depth_0(ISurfaceSource_depthx24defaultImpl_0(source_1, (*f_13), (*s_14)), (*s_14));
     return covered_0;
 }
 
@@ -1191,10 +1176,10 @@ fn rasterFragment_0( r_3 : Triangle_0,  w_5 : vec3<f32>,  px_1 : i32,  py_1 : i3
     return f_14;
 }
 
-fn fragmentDepth_0( source_2 : RasterSource_0,  f_15 : ptr<function, FragmentContext_0>,  s_17 : ptr<function, SurfaceSample_0>,  depth_5 : ptr<function, f32>) -> bool
+fn fragmentDepth_0( source_2 : RasterSource_0,  f_15 : ptr<function, FragmentContext_0>,  s_15 : ptr<function, SurfaceSample_0>,  depth_5 : ptr<function, f32>) -> bool
 {
     (*depth_5) = (*f_15).depth_1;
-    var _S112 : bool = surfaceCoverage_0(source_2, &((*f_15)), &((*s_17)));
+    var _S112 : bool = surfaceCoverage_0(source_2, &((*f_15)), &((*s_15)));
     if(!_S112)
     {
         return false;
@@ -1251,9 +1236,9 @@ fn depth_main(@builtin(global_invocation_id) gid_0 : vec3<u32>)
             }
             var source_3 : RasterSource_0 = RasterSource_x24init_0(r_4, w_6);
             var f_16 : FragmentContext_0 = rasterFragment_0(r_4, w_6, px_2, py_2, interpolateDepth_0(r_4.t_0, w_6));
-            var s_18 : SurfaceSample_0;
+            var s_16 : SurfaceSample_0;
             var depth_6 : f32;
-            var _S114 : bool = fragmentDepth_0(source_3, &(f_16), &(s_18), &(depth_6));
+            var _S114 : bool = fragmentDepth_0(source_3, &(f_16), &(s_16), &(depth_6));
             if(!_S114)
             {
                 px_2 = px_2 + i32(1);
@@ -1310,9 +1295,9 @@ fn main(@builtin(global_invocation_id) gid_1 : vec3<u32>)
             }
             var source_4 : RasterSource_0 = RasterSource_x24init_0(r_5, w_7);
             var f_17 : FragmentContext_0 = rasterFragment_0(r_5, w_7, px_3, py_3, interpolateDepth_0(r_5.t_0, w_7));
-            var s_19 : SurfaceSample_0;
+            var s_17 : SurfaceSample_0;
             var depth_7 : f32;
-            var _S117 : bool = fragmentDepth_0(source_4, &(f_17), &(s_19), &(depth_7));
+            var _S117 : bool = fragmentDepth_0(source_4, &(f_17), &(s_17), &(depth_7));
             if(!_S117)
             {
                 px_3 = px_3 + i32(1);
@@ -1326,7 +1311,7 @@ fn main(@builtin(global_invocation_id) gid_1 : vec3<u32>)
                 px_3 = px_3 + i32(1);
                 continue;
             }
-            var _S120 : bool = surfaceShade_0(source_4, &(f_17), s_19);
+            var _S120 : bool = surfaceShade_0(source_4, &(f_17), s_17);
             if(!_S120)
             {
                 px_3 = px_3 + i32(1);

@@ -293,9 +293,9 @@ anariCommitParameters(device, mat);
 
 Parameters must be plain data (scalars, vectors, `FLOAT32_MAT2/3/4`,
 column-major); fields without a value are zero. `SurfaceSample` is in view
-space, and `LightSample.radiance` is the irradiance the light delivers at
-normal incidence (W/m²), so a Lambertian model divides it by π, as the default
-matte lighting does. An override that fails to
+space, and `LightSample.irradiance` is the irradiance the light delivers at
+normal incidence (W/m²), so a Lambertian model divides it by π, as SlangKit's
+`LambertLighting` does. An override that fails to
 compile is reported once and the default shading is used. Overrides need
 runtime Slang and the GPU path; software rendering ignores them (with a
 warning).
