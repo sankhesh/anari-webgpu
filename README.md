@@ -16,7 +16,7 @@ rasterizer so that scenes can still be rendered without a GPU.
 | Object         | Subtypes                                                  |
 |----------------|-----------------------------------------------------------|
 | Camera         | `perspective`, `orthographic`                             |
-| Geometry       | `triangle`, `quad`                                        |
+| Geometry       | `triangle`, `quad`, `sphere`, `cylinder`, `cone`, `curve` |
 | Material       | `matte`, `physicallyBased`                                |
 | Sampler        | `image1D`, `image2D`, `image3D`, `primitive`, `transform` |
 | Light          | `directional`, `point`, `spot`                            |
@@ -223,7 +223,7 @@ WebGPULibrary          (anari::LibraryImpl)
      │   ├─ Instance    (Object)  ← holds transform + Group
      │   └─ Group       (Object)  ← holds Surfaces, Volumes, Lights
      ├─ Surface         (Object)  ← Geometry + Material pair
-     ├─ Geometry        (Object)  ← triangle and quad mesh vertex data
+     ├─ Geometry        (Object)  ← triangle, quad, sphere, cylinder, cone, curve
      ├─ Material        (Object)  ← matte diffuse
      ├─ Camera          (Object)  ← perspective, orthographic
      ├─ Light           (Object)  ← directional, point, spot

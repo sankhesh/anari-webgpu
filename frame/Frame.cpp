@@ -1395,6 +1395,167 @@ void Frame::depthToDistance()
 // Software rasterizer fallback
 // ---------------------------------------------------------------------------
 
+struct RoundHit
+{
+  float3 position{0.f, 0.f, 0.f};
+  float3 normal{0.f, 0.f, 1.f};
+  float u{0.f};
+  float depth{0.f};
+};
+
+static bool roundBounds(const RoundPrimitive &p, const mat4 &mvp,
+    uint32_t width, uint32_t height, int4 &box)
+{
+  const float W = float(width), H = float(height);
+  const float3 lo = linalg::min(p.p0 - p.r0, p.p1 - p.r1);
+  const float3 hi = linalg::max(p.p0 + p.r0, p.p1 + p.r1);
+  float2 smin(W, H), smax(-1.f, -1.f);
+  bool behind = false;
+  for (uint32_t i = 0; i < 8; i++) {
+    const float3 c((i & 1) ? hi.x : lo.x, (i & 2) ? hi.y : lo.y,
+        (i & 4) ? hi.z : lo.z);
+    const float4 clip = linalg::mul(mvp, float4(c, 1.f));
+    if (clip.w <= 1e-6f) {
+      behind = true;
+      continue;
+    }
+    const float2 ndc = clip.xy() / clip.w;
+    const float2 scr(
+        (ndc.x * 0.5f + 0.5f) * W, (1.f - (ndc.y * 0.5f + 0.5f)) * H);
+    smin = linalg::min(smin, scr);
+    smax = linalg::max(smax, scr);
+  }
+  if (behind) {
+    smin = float2(0.f, 0.f);
+    smax = float2(W, H);
+  }
+  box = int4(int(std::max(std::floor(smin.x), 0.f)),
+      int(std::max(std::floor(smin.y), 0.f)),
+      int(std::min(smax.x, W - 1.f)),
+      int(std::min(smax.y, H - 1.f)));
+  return box.x <= box.z && box.y <= box.w;
+}
+
+static void intersectSphere(const float3 &o, const float3 &d, const float3 &c,
+    float r, float u, float &tBest, float3 &nBest, float &uBest)
+{
+  const float3 f = o - c;
+  const float b = -linalg::dot(f, d);
+  const float3 l = f + b * d;
+  const float disc = r * r - linalg::dot(l, l);
+  if (r <= 0.f || disc < 0.f)
+    return;
+  const float q = b + (b >= 0.f ? 1.f : -1.f) * std::sqrt(disc);
+  const float t0 = q != 0.f ? (linalg::dot(f, f) - r * r) / q : 0.f;
+  const float t1 = q;
+  const float t =
+      std::min(t0, t1) >= 0.f ? std::min(t0, t1) : std::max(t0, t1);
+  if (t < 0.f || t >= tBest)
+    return;
+  tBest = t;
+  nBest = (f + t * d) / r;
+  uBest = u;
+}
+
+static void intersectConeBody(const float3 &o, const float3 &d,
+    const float3 &pa, const float3 &pb, float ra, float rb, float &tBest,
+    float3 &nBest, float &uBest)
+{
+  const float3 ba = pb - pa;
+  const float3 oa = o - pa;
+  const float m0 = linalg::dot(ba, ba);
+  if (m0 <= 0.f || std::max(ra, rb) <= 0.f)
+    return;
+  const float m1 = linalg::dot(oa, ba);
+  const float m2 = linalg::dot(d, ba);
+  const float m3 = linalg::dot(d, oa);
+  const float m5 = linalg::dot(oa, oa);
+  const float rr = ra - rb;
+  const float hy = m0 + rr * rr;
+  const float k2 = m0 * m0 - m2 * m2 * hy;
+  const float k1 = m0 * m0 * m3 - m1 * m2 * hy + m0 * ra * rr * m2;
+  const float k0 = m0 * m0 * m5 - m1 * m1 * hy + m0 * ra * (2.f * rr * m1 - m0 * ra);
+  float roots[2];
+  if (std::abs(k2) > 1e-6f * m0 * m0) {
+    const float h = k1 * k1 - k2 * k0;
+    if (h < 0.f)
+      return;
+    const float sh = std::sqrt(h);
+    roots[0] = (-k1 - sh) / k2;
+    roots[1] = (-k1 + sh) / k2;
+  } else if (k1 != 0.f) {
+    roots[0] = roots[1] = -0.5f * k0 / k1;
+  } else {
+    return;
+  }
+  for (float t : roots) {
+    const float y = m1 + t * m2;
+    if (t < 0.f || t >= tBest || y < 0.f || y > m0)
+      continue;
+    tBest = t;
+    nBest = linalg::normalize(
+        m0 * (m0 * (oa + t * d) + rr * ba * ra) - ba * hy * y);
+    uBest = y / m0;
+  }
+}
+
+static void intersectDisc(const float3 &o, const float3 &d, const float3 &c,
+    const float3 &n, float r, float u, float &tBest, float3 &nBest,
+    float &uBest)
+{
+  const float denom = linalg::dot(d, n);
+  if (r <= 0.f || denom == 0.f)
+    return;
+  const float t = linalg::dot(c - o, n) / denom;
+  const float3 x = o + t * d - c;
+  if (t < 0.f || t >= tBest || linalg::dot(x, x) > r * r)
+    return;
+  tBest = t;
+  nBest = n;
+  uBest = u;
+}
+
+static bool roundHit(GeometryShape shape, const RoundPrimitive &p,
+    uint32_t caps, const mat4 &clipToModel, const mat4 &mvp, uint32_t width,
+    uint32_t height, int px, int py, RoundHit &h)
+{
+  const float2 ndc((px + 0.5f) / width * 2.f - 1.f,
+      1.f - (py + 0.5f) / height * 2.f);
+  const float4 a = linalg::mul(clipToModel, float4(ndc, 0.f, 1.f));
+  const float4 b = linalg::mul(clipToModel, float4(ndc, 1.f, 1.f));
+  const float3 o = a.xyz() / a.w;
+  const float3 span = b.xyz() / b.w - o;
+  const float tFar = linalg::length(span);
+  const float3 d = span / tFar;
+  float t = tFar, u = 0.f;
+  float3 n(0.f, 0.f, 1.f);
+  if (shape == SHAPE_SPHERE) {
+    intersectSphere(o, d, p.p0, p.r0, 0.f, t, n, u);
+  } else {
+    intersectConeBody(o, d, p.p0, p.p1, p.r0, p.r1, t, n, u);
+    if (shape == SHAPE_CURVE) {
+      intersectSphere(o, d, p.p0, p.r0, 0.f, t, n, u);
+      intersectSphere(o, d, p.p1, p.r1, 1.f, t, n, u);
+    } else {
+      const float3 axis = linalg::normalize(p.p1 - p.p0);
+      if (caps & 1u)
+        intersectDisc(o, d, p.p0, -axis, p.r0, 0.f, t, n, u);
+      if (caps & 2u)
+        intersectDisc(o, d, p.p1, axis, p.r1, 1.f, t, n, u);
+    }
+  }
+  if (t >= tFar)
+    return false;
+  h.position = o + t * d;
+  h.normal = n;
+  h.u = u;
+  const float4 clip = linalg::mul(mvp, float4(h.position, 1.f));
+  if (clip.w <= 0.f)
+    return false;
+  h.depth = clip.z / clip.w;
+  return h.depth >= 0.f && h.depth <= 1.f;
+}
+
 void Frame::softwareRasterize()
 {
   if (!m_world || !m_camera || m_size.x == 0 || m_size.y == 0
@@ -1516,6 +1677,34 @@ void Frame::softwareRasterize()
         }
         return true;
       };
+
+      if (auto *round = dynamic_cast<const RoundGeometry *>(surf->geometry())) {
+        const std::vector<RoundPrimitive> prims = round->primitives();
+        const std::vector<float4> roundColor = roundColors(*round, material);
+        const std::vector<uint32_t> caps = round->caps();
+        const mat4 clipToModel = linalg::inverse(mvp);
+        for (uint32_t i = 0; i < prims.size(); i++) {
+          const float4 c0 = roundColor.empty() ? float4(1.f) : roundColor[size_t(i) * 2];
+          const float4 c1 = roundColor.empty() ? float4(1.f) : roundColor[size_t(i) * 2 + 1];
+          int4 box;
+          if (!roundBounds(prims[i], mvp, m_size.x, m_size.y, box))
+            continue;
+          for (int py = box.y; py <= box.w; py++) {
+            for (int px = box.x; px <= box.z; px++) {
+              RoundHit h;
+              if (!roundHit(round->shape(), prims[i], caps[i], clipToModel,
+                      mvp, m_size.x, m_size.y, px, py, h)
+                  || !depthTest(px, py, h.depth))
+                continue;
+              float4 fragColor;
+              if (shadeFragment(normalToView(h.normal), toView(h.position),
+                      linalg::lerp(c0, c1, h.u), float2(h.u, 0.f), fragColor))
+                writeSample(px, py, PixelSample(fragColor, h.depth));
+            }
+          }
+        }
+        continue;
+      }
 
       auto *geom = dynamic_cast<const TriangleGeometry *>(surf->geometry());
       if (!geom) continue;
