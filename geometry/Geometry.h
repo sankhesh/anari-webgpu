@@ -50,6 +50,53 @@ struct QuadGeometry : public TriangleGeometry
   QuadGeometry(WebGPUDeviceGlobalState *s);
 };
 
+enum GeometryShape : uint32_t
+{
+  SHAPE_TRIANGLES = 0,
+  SHAPE_SPHERE = 1,
+  SHAPE_CYLINDER = 2,
+  SHAPE_CONE = 3,
+  SHAPE_CURVE = 4,
+};
+
+struct RoundPrimitive
+{
+  float3 p0{0.f, 0.f, 0.f};
+  float r0{0.f};
+  float3 p1{0.f, 0.f, 0.f};
+  float r1{0.f};
+};
+
+struct RoundGeometry : public Geometry
+{
+  RoundGeometry(WebGPUDeviceGlobalState *s, GeometryShape shape);
+  void commitParameters() override;
+  bool isValid() const override;
+
+  GeometryShape shape() const;
+  std::vector<RoundPrimitive> primitives() const;
+  std::vector<uint32_t> caps() const;
+  uint32_t numPrimitives() const;
+  std::vector<float4> attribute(const std::string &name) const;
+
+ private:
+  uint32_t numVertices() const;
+  std::vector<uint32_t> indices() const;
+  std::vector<uint2> endpoints() const;
+  float radius(uint32_t primitive, uint32_t vertex) const;
+
+  GeometryShape m_shape;
+  helium::IntrusivePtr<Array1D> m_vertex_position;
+  helium::IntrusivePtr<Array1D> m_vertex_radius;
+  helium::IntrusivePtr<Array1D> m_primitive_radius;
+  helium::IntrusivePtr<Array1D> m_vertex_cap;
+  helium::IntrusivePtr<Array1D> m_index;
+  helium::IntrusivePtr<Array1D> m_vertex_attributes[5];
+  helium::IntrusivePtr<Array1D> m_primitive_attributes[5];
+  float m_radius{1.f};
+  std::string m_caps;
+};
+
 } // namespace anari_webgpu
 
 WEBGPU_ANARI_TYPEFOR_SPECIALIZATION(anari_webgpu::Geometry *, ANARI_GEOMETRY);

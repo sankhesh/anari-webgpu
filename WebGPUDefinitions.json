@@ -8,6 +8,10 @@
       "khr_camera_orthographic",
       "khr_camera_perspective",
       "khr_geometry_quad",
+      "khr_geometry_cone",
+      "khr_geometry_curve",
+      "khr_geometry_cylinder",
+      "khr_geometry_sphere",
       "khr_geometry_triangle",
       "khr_instance_transform",
       "khr_light_directional",
@@ -241,6 +245,221 @@
           "types": ["ANARI_ARRAY1D"],
           "tags": [],
           "description": "quad index buffer (uvec4)"
+        }
+      ]
+    },
+    {
+      "type": "ANARI_GEOMETRY",
+      "name": "sphere",
+      "parameters": [
+        {
+          "name": "vertex.position",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": ["required"],
+          "description": "sphere centers (vec3f)"
+        },
+        {
+          "name": "vertex.radius",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "per-vertex sphere radii (float)"
+        },
+        {
+          "name": "radius",
+          "types": ["ANARI_FLOAT32"],
+          "tags": [],
+          "default": 1.0,
+          "description": "radius of every sphere without vertex.radius"
+        },
+        {
+          "name": "vertex.color",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "vertex colors"
+        },
+        {
+          "name": "vertex.attribute0",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "vertex attribute 0"
+        },
+        {
+          "name": "primitive.color",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "primitive colors"
+        },
+        {
+          "name": "primitive.index",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "sphere vertex indices (uint32 or uint64)"
+        }
+      ]
+    },
+    {
+      "type": "ANARI_GEOMETRY",
+      "name": "cylinder",
+      "parameters": [
+        {
+          "name": "vertex.position",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": ["required"],
+          "description": "segment end points (vec3f)"
+        },
+        {
+          "name": "primitive.radius",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "per-primitive radii (float)"
+        },
+        {
+          "name": "radius",
+          "types": ["ANARI_FLOAT32"],
+          "tags": [],
+          "default": 1.0,
+          "description": "radius of every cylinder without primitive.radius"
+        },
+        {
+          "name": "caps",
+          "types": ["ANARI_STRING"],
+          "tags": [],
+          "default": "none",
+          "description": "end caps: none, first, second, or both"
+        },
+        {
+          "name": "vertex.cap",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "per-vertex end caps (uint8)"
+        },
+        {
+          "name": "vertex.color",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "vertex colors"
+        },
+        {
+          "name": "vertex.attribute0",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "vertex attribute 0"
+        },
+        {
+          "name": "primitive.color",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "primitive colors"
+        },
+        {
+          "name": "primitive.index",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "cylinder vertex index pairs (uvec2)"
+        }
+      ]
+    },
+    {
+      "type": "ANARI_GEOMETRY",
+      "name": "cone",
+      "parameters": [
+        {
+          "name": "vertex.position",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": ["required"],
+          "description": "segment end points (vec3f)"
+        },
+        {
+          "name": "vertex.radius",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "per-vertex radii (float)"
+        },
+        {
+          "name": "caps",
+          "types": ["ANARI_STRING"],
+          "tags": [],
+          "default": "none",
+          "description": "end caps: none, first, second, or both"
+        },
+        {
+          "name": "vertex.cap",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "per-vertex end caps (uint8)"
+        },
+        {
+          "name": "vertex.color",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "vertex colors"
+        },
+        {
+          "name": "vertex.attribute0",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "vertex attribute 0"
+        },
+        {
+          "name": "primitive.color",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "primitive colors"
+        },
+        {
+          "name": "primitive.index",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "cone vertex index pairs (uvec2)"
+        }
+      ]
+    },
+    {
+      "type": "ANARI_GEOMETRY",
+      "name": "curve",
+      "parameters": [
+        {
+          "name": "vertex.position",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": ["required"],
+          "description": "curve vertices (vec3f)"
+        },
+        {
+          "name": "vertex.radius",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "per-vertex radii (float)"
+        },
+        {
+          "name": "radius",
+          "types": ["ANARI_FLOAT32"],
+          "tags": [],
+          "default": 1.0,
+          "description": "radius of every vertex without vertex.radius"
+        },
+        {
+          "name": "vertex.color",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "vertex colors"
+        },
+        {
+          "name": "vertex.attribute0",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "vertex attribute 0"
+        },
+        {
+          "name": "primitive.color",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "primitive colors"
+        },
+        {
+          "name": "primitive.index",
+          "types": ["ANARI_ARRAY1D"],
+          "tags": [],
+          "description": "first vertex of each segment (uint32)"
         }
       ]
     },

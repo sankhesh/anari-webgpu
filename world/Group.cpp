@@ -85,6 +85,18 @@ box3 Group::bounds() const
 {
   box3 b;
   for (auto *s : m_surfaces) {
+    auto *round =
+        s ? dynamic_cast<const RoundGeometry *>(s->geometry()) : nullptr;
+    if (round && round->isValid()) {
+      for (const RoundPrimitive &p : round->primitives()) {
+        const float r = std::max(p.r0, p.r1);
+        b.extend(p.p0 - r);
+        b.extend(p.p0 + r);
+        b.extend(p.p1 - r);
+        b.extend(p.p1 + r);
+      }
+      continue;
+    }
     auto *geom =
         s ? dynamic_cast<const TriangleGeometry *>(s->geometry()) : nullptr;
     if (!geom || !geom->isValid())
