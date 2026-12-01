@@ -39,14 +39,14 @@ struct Material : public Object
 
   const SlangOverride &slangOverride() const { return m_slangOverride; }
   const std::string &colorAttribute() const { return m_colorAttribute; }
-  const Image2DSampler *colorSampler() const { return m_colorSampler.ptr; }
+  const Sampler *colorSampler() const { return m_colorSampler.ptr; }
 
  protected:
   void commitSlangParameters();
   float4 commitColor(const char *name, float4 defaultColor);
 
   std::string m_colorAttribute;
-  helium::IntrusivePtr<Image2DSampler> m_colorSampler;
+  helium::IntrusivePtr<Sampler> m_colorSampler;
 
  private:
   SlangOverride m_slangOverride;

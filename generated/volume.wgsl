@@ -26,7 +26,7 @@ struct VolumeUniforms_std140_0
     @align(4) opacityCount_0 : u32,
     @align(16) maxSteps_0 : u32,
     @align(4) nearest_0 : u32,
-    @align(8) _pad_0 : u32,
+    @align(8) orthographic_0 : u32,
     @align(4) cellCount_0 : u32,
 };
 
@@ -1261,7 +1261,15 @@ fn vol_main(@builtin(global_invocation_id) gid_1 : vec3<u32>)
     var px_0 : u32 = pix_0 % params_0.width_0;
     var py_0 : u32 = pix_0 / params_0.width_0;
     var ndc_1 : vec2<f32> = vec2<f32>((f32(px_0) + 0.5f) / f32(params_0.width_0) * 2.0f - 1.0f, 1.0f - (f32(py_0) + 0.5f) / f32(params_0.height_0) * 2.0f);
-    var origin_5 : vec3<f32> = params_0.eye_0.xyz;
+    var origin_5 : vec3<f32>;
+    if((params_0.orthographic_0) != u32(0))
+    {
+        origin_5 = unproject_0(mat4x4<f32>(params_0.inverseViewProjection_0.data_0[i32(0)][i32(0)], params_0.inverseViewProjection_0.data_0[i32(1)][i32(0)], params_0.inverseViewProjection_0.data_0[i32(2)][i32(0)], params_0.inverseViewProjection_0.data_0[i32(3)][i32(0)], params_0.inverseViewProjection_0.data_0[i32(0)][i32(1)], params_0.inverseViewProjection_0.data_0[i32(1)][i32(1)], params_0.inverseViewProjection_0.data_0[i32(2)][i32(1)], params_0.inverseViewProjection_0.data_0[i32(3)][i32(1)], params_0.inverseViewProjection_0.data_0[i32(0)][i32(2)], params_0.inverseViewProjection_0.data_0[i32(1)][i32(2)], params_0.inverseViewProjection_0.data_0[i32(2)][i32(2)], params_0.inverseViewProjection_0.data_0[i32(3)][i32(2)], params_0.inverseViewProjection_0.data_0[i32(0)][i32(3)], params_0.inverseViewProjection_0.data_0[i32(1)][i32(3)], params_0.inverseViewProjection_0.data_0[i32(2)][i32(3)], params_0.inverseViewProjection_0.data_0[i32(3)][i32(3)]), ndc_1, 0.0f);
+    }
+    else
+    {
+        origin_5 = params_0.eye_0.xyz;
+    }
     var farPoint_0 : vec3<f32> = unproject_0(mat4x4<f32>(params_0.inverseViewProjection_0.data_0[i32(0)][i32(0)], params_0.inverseViewProjection_0.data_0[i32(1)][i32(0)], params_0.inverseViewProjection_0.data_0[i32(2)][i32(0)], params_0.inverseViewProjection_0.data_0[i32(3)][i32(0)], params_0.inverseViewProjection_0.data_0[i32(0)][i32(1)], params_0.inverseViewProjection_0.data_0[i32(1)][i32(1)], params_0.inverseViewProjection_0.data_0[i32(2)][i32(1)], params_0.inverseViewProjection_0.data_0[i32(3)][i32(1)], params_0.inverseViewProjection_0.data_0[i32(0)][i32(2)], params_0.inverseViewProjection_0.data_0[i32(1)][i32(2)], params_0.inverseViewProjection_0.data_0[i32(2)][i32(2)], params_0.inverseViewProjection_0.data_0[i32(3)][i32(2)], params_0.inverseViewProjection_0.data_0[i32(0)][i32(3)], params_0.inverseViewProjection_0.data_0[i32(1)][i32(3)], params_0.inverseViewProjection_0.data_0[i32(2)][i32(3)], params_0.inverseViewProjection_0.data_0[i32(3)][i32(3)]), ndc_1, 1.0f);
     var direction_5 : vec3<f32> = normalize(farPoint_0 - origin_5);
     var tLimit_1 : f32 = distance(origin_5, farPoint_0);

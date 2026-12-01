@@ -21,7 +21,7 @@ struct Geometry : public Object
 
 struct TriangleGeometry : public Geometry
 {
-  TriangleGeometry(WebGPUDeviceGlobalState *s);
+  TriangleGeometry(WebGPUDeviceGlobalState *s, uint32_t corners = 3);
   void commitParameters() override;
   bool isValid() const override;
 
@@ -30,16 +30,24 @@ struct TriangleGeometry : public Geometry
   std::vector<float4> attribute(
       const std::string &name, bool &perPrimitive) const;
   const float *vertexNormals() const;
-  const uint32_t *indices() const;
-  uint32_t numIndices() const;
+  std::vector<uint32_t> triangleIndices() const;
+  uint32_t numPrimitives() const;
   uint32_t numTriangles() const;
+  uint32_t primitiveOf(uint32_t triangle) const;
+  bool quads() const;
 
  private:
+  uint32_t m_corners{3};
   helium::IntrusivePtr<Array1D> m_vertex_position;
   helium::IntrusivePtr<Array1D> m_vertex_normal;
   helium::IntrusivePtr<Array1D> m_vertex_attributes[5];
   helium::IntrusivePtr<Array1D> m_primitive_attributes[5];
   helium::IntrusivePtr<Array1D> m_index;
+};
+
+struct QuadGeometry : public TriangleGeometry
+{
+  QuadGeometry(WebGPUDeviceGlobalState *s);
 };
 
 } // namespace anari_webgpu

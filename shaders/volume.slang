@@ -25,7 +25,7 @@ struct VolumeUniforms
     uint     opacityCount;
     uint     maxSteps;
     uint     nearest;
-    uint     _pad;
+    uint     orthographic;
     uint     cellCount;
 };
 
@@ -149,7 +149,9 @@ void vol_main(uint3 gid : SV_DispatchThreadID)
     float2 ndc = float2((float(px) + 0.5f) / float(params.width) * 2.f - 1.f,
                         1.f - (float(py) + 0.5f) / float(params.height) * 2.f);
 
-    float3 origin    = params.eye.xyz;
+    float3 origin    = params.orthographic != 0u
+        ? unproject(params.inverseViewProjection, ndc, 0.f)
+        : params.eye.xyz;
     float3 farPoint  = unproject(params.inverseViewProjection, ndc, 1.f);
     float3 direction = normalize(farPoint - origin);
     float  tLimit    = distance(origin, farPoint);

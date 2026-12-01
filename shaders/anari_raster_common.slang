@@ -75,7 +75,7 @@ public float interpolateDepth(ScreenTriangle t, float3 w)
     return w.x*t.s0.z + w.y*t.s1.z + w.z*t.s2.z;
 }
 
-public struct Image2DParams
+public struct ImageParams
 {
     public float4x4 inTransform;
     public float4   inOffset;
@@ -87,8 +87,8 @@ public struct Image2DParams
     public uint     linearFilter;
     public uint     wrap1;
     public uint     wrap2;
-    public uint     _pad0;
-    public uint     _pad1;
+    public uint     depth;
+    public uint     wrap3;
 };
 
 public interface ITexels
@@ -107,15 +107,10 @@ int wrapIndex(int i, int size, uint mode)
     return clamp(i, 0, size - 1);
 }
 
-public float4 sampleImage2D<T : ITexels>(T texels, Image2DParams p, float4 attribute)
+float4 imageSlice<T : ITexels>(T texels, ImageParams p, int z, float lx, float ly)
 {
-    float4 a  = mul(p.inTransform, attribute) + p.inOffset;
-    float  x  = p.wrap1 == 1u ? a.x - floor(a.x) : a.x;
-    float  y  = p.wrap2 == 1u ? a.y - floor(a.y) : a.y;
     int    w  = int(p.width);
     int    h  = int(p.height);
-    float  lx = (x - 0.5f / float(w)) * float(w);
-    float  ly = (y - 0.5f / float(h)) * float(h);
     int    x0 = int(floor(lx));
     int    y0 = int(floor(ly));
     float  fx = lx - float(x0);
@@ -124,14 +119,35 @@ public float4 sampleImage2D<T : ITexels>(T texels, Image2DParams p, float4 attri
     int    xu = wrapIndex(x0 + 1, w, p.wrap1);
     int    yl = wrapIndex(y0, h, p.wrap2);
     int    yu = wrapIndex(y0 + 1, h, p.wrap2);
-    float4 v00 = texels.texel(uint(yl * w + xl));
-    float4 v01 = texels.texel(uint(yu * w + xl));
-    float4 v10 = texels.texel(uint(yl * w + xu));
-    float4 v11 = texels.texel(uint(yu * w + xu));
-    float4 v;
+    int    base = z * h;
+    float4 v00 = texels.texel(uint((base + yl) * w + xl));
+    float4 v01 = texels.texel(uint((base + yu) * w + xl));
+    float4 v10 = texels.texel(uint((base + yl) * w + xu));
+    float4 v11 = texels.texel(uint((base + yu) * w + xu));
     if (p.linearFilter != 0u)
-        v = lerp(lerp(v00, v01, fy), lerp(v10, v11, fy), fx);
-    else
-        v = fx < 0.5f ? (fy < 0.5f ? v00 : v01) : (fy < 0.5f ? v10 : v11);
+        return lerp(lerp(v00, v01, fy), lerp(v10, v11, fy), fx);
+    return fx < 0.5f ? (fy < 0.5f ? v00 : v01) : (fy < 0.5f ? v10 : v11);
+}
+
+public float4 sampleImage<T : ITexels>(T texels, ImageParams p, float4 attribute)
+{
+    float4 a  = mul(p.inTransform, attribute) + p.inOffset;
+    float  x  = p.wrap1 == 1u ? a.x - floor(a.x) : a.x;
+    float  y  = p.wrap2 == 1u ? a.y - floor(a.y) : a.y;
+    float  z  = p.wrap3 == 1u ? a.z - floor(a.z) : a.z;
+    float  lx = (x - 0.5f / float(p.width)) * float(p.width);
+    float  ly = (y - 0.5f / float(p.height)) * float(p.height);
+    float  lz = (z - 0.5f / float(p.depth)) * float(p.depth);
+    int    d  = int(p.depth);
+    int    z0 = int(floor(lz));
+    float  fz = lz - float(z0);
+    float4 v0 = imageSlice(texels, p, wrapIndex(z0, d, p.wrap3), lx, ly);
+    float4 v;
+    if (d == 1)
+        v = v0;
+    else {
+        float4 v1 = imageSlice(texels, p, wrapIndex(z0 + 1, d, p.wrap3), lx, ly);
+        v = p.linearFilter != 0u ? lerp(v0, v1, fz) : (fz < 0.5f ? v0 : v1);
+    }
     return mul(p.outTransform, v) + p.outOffset;
 }

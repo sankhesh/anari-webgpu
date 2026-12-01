@@ -13,14 +13,17 @@ rasterizer so that scenes can still be rendered without a GPU.
 
 ## Supported ANARI object types
 
-| Object         | Subtypes                 |
-|----------------|--------------------------|
-| Camera         | `perspective`            |
-| Geometry       | `triangle`               |
-| Material       | `matte`                  |
-| Light          | `directional`            |
-| Renderer       | `default`                |
-| Instance       | `transform`              |
+| Object         | Subtypes                                                  |
+|----------------|-----------------------------------------------------------|
+| Camera         | `perspective`, `orthographic`                             |
+| Geometry       | `triangle`, `quad`                                        |
+| Material       | `matte`, `physicallyBased`                                |
+| Sampler        | `image1D`, `image2D`, `image3D`, `primitive`, `transform` |
+| Light          | `directional`                                             |
+| Spatial field  | `structuredRegular`                                       |
+| Volume         | `transferFunction1D`                                      |
+| Renderer       | `default`                                                 |
+| Instance       | `transform`                                               |
 
 ## Dependencies
 
@@ -220,9 +223,9 @@ WebGPULibrary          (anari::LibraryImpl)
      │   ├─ Instance    (Object)  ← holds transform + Group
      │   └─ Group       (Object)  ← holds Surfaces, Volumes, Lights
      ├─ Surface         (Object)  ← Geometry + Material pair
-     ├─ Geometry        (Object)  ← triangle mesh vertex data
+     ├─ Geometry        (Object)  ← triangle and quad mesh vertex data
      ├─ Material        (Object)  ← matte diffuse
-     ├─ Camera          (Object)  ← perspective
+     ├─ Camera          (Object)  ← perspective, orthographic
      ├─ Light           (Object)  ← directional
      ├─ Renderer        (Object)  ← background color, ambient
      └─ Array1D/2D/3D  (helium arrays)

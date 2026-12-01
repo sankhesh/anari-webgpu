@@ -90,11 +90,8 @@ box3 Group::bounds() const
     if (!geom || !geom->isValid())
       continue;
     const float *p = geom->vertexPositions();
-    const uint32_t *idx = geom->indices();
     const uint32_t nv = geom->numVertices();
-    const uint32_t n = idx ? geom->numTriangles() * 3 : nv;
-    for (uint32_t i = 0; i < n; i++) {
-      const uint32_t v = idx ? idx[i] : i;
+    for (uint32_t v : geom->triangleIndices()) {
       if (v < nv)
         b.extend(float3(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]));
     }

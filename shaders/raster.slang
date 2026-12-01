@@ -30,8 +30,8 @@ struct RasterUniforms
     uint     hasColors;
     uint     alphaMode;
     float    alphaCutoff;
-    uint     _pad0;
-    Image2DParams image;
+    uint     quads;
+    ImageParams image;
 };
 
 [vk::binding(0, 0)] RWStructuredBuffer<float4>       colorBuf;
@@ -59,6 +59,11 @@ uint3 triangleIndices(uint triIdx)
     return uint3(indices[triIdx*3u], indices[triIdx*3u+1u], indices[triIdx*3u+2u]);
 }
 
+uint primitiveOf(uint triIdx)
+{
+    return params.quads != 0u ? triIdx >> 1u : triIdx;
+}
+
 VertexSample fetchVertex(uint triIdx, uint idx, out VertexContext c)
 {
     VertexSample v = VertexSample();
@@ -68,8 +73,8 @@ VertexSample fetchVertex(uint triIdx, uint idx, out VertexContext c)
     if (params.hasColors != 0u)
         v.color   = getColor(params.hasColors == 2u ? triIdx : idx);
     v.pointId     = idx;
-    v.cellId      = triIdx;
-    v.primitiveId = triIdx;
+    v.cellId      = primitiveOf(triIdx);
+    v.primitiveId = primitiveOf(triIdx);
     v.modelToClip = params.mvp;
     return shadeVertex(shading, hookBlock.hooks, v, c);
 }
@@ -79,18 +84,21 @@ struct Triangle
     VertexSample   v0, v1, v2;
     ScreenTriangle t;
     float3         faceNormal;
+    float4         opposite;
     uint           id;
 };
 
 bool setupTriangle(uint triIdx, out Triangle r)
 {
     r = Triangle();
-    r.id = triIdx;
+    r.id = primitiveOf(triIdx);
     uint3 i = triangleIndices(triIdx);
-    VertexContext c0, c1, c2;
+    VertexContext c0, c1, c2, c3;
     r.v0 = fetchVertex(triIdx, i.x, c0);
     r.v1 = fetchVertex(triIdx, i.y, c1);
     r.v2 = fetchVertex(triIdx, i.z, c2);
+    if (params.quads != 0u)
+        r.opposite = fetchVertex(triIdx, indices[(triIdx ^ 1u)*3u], c3).color;
     if (!setupScreenTriangleClip(projectVertex(hookBlock.hooks, c0, mul(params.mvp, c0.positionMC)),
                                  projectVertex(hookBlock.hooks, c1, mul(params.mvp, c1.positionMC)),
                                  projectVertex(hookBlock.hooks, c2, mul(params.mvp, c2.positionMC)),
@@ -125,8 +133,10 @@ struct RasterSource : ISurfaceSource
     void colors(inout FragmentContext f)
     {
         float4 color = r.v0.color*w.x + r.v1.color*w.y + r.v2.color*w.z;
+        if (params.quads != 0u)
+            color += w.y*w.z*(r.v0.color - r.v1.color + r.opposite - r.v2.color);
         if (params.image.enabled != 0u)
-            color = sampleImage2D(Texels(), params.image, color);
+            color = sampleImage(Texels(), params.image, color);
         color = color * params.materialColor;
         f.diffuseColor = color.rgb;
         f.opacity      = color.a;

@@ -43,7 +43,7 @@ void Material::commitSlangParameters()
 
 float4 Material::commitColor(const char *name, float4 defaultColor)
 {
-  m_colorSampler = dynamic_cast<Image2DSampler *>(getParamObject<Sampler>(name));
+  m_colorSampler = getParamObject<Sampler>(name);
   if (m_colorSampler && !m_colorSampler->isValid())
     m_colorSampler = nullptr;
   const std::string attribute = getParamString(name, "");
@@ -55,7 +55,7 @@ float4 Material::commitColor(const char *name, float4 defaultColor)
     m_colorAttribute.clear();
 
   float3 color3;
-  if (!m_colorAttribute.empty())
+  if (m_colorSampler || !m_colorAttribute.empty())
     return float4(1.f, 1.f, 1.f, 1.f);
   if (getParam(name, ANARI_FLOAT32_VEC3, &color3))
     return float4(color3, 1.f);

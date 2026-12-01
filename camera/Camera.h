@@ -21,8 +21,13 @@ struct Camera : public Object
   float3 direction() const;
   float3 up() const;
   mat4 viewMatrix() const;
+  virtual mat4 projectionMatrix(
+      float frameAspect, float near, float far) const;
+  virtual bool orthographic() const;
 
  protected:
+  mat4 imageRegionMatrix() const;
+
   float3 m_position{0.f, 0.f, 0.f};
   float3 m_direction{0.f, 0.f, -1.f};
   float3 m_up{0.f, 1.f, 0.f};
@@ -35,11 +40,26 @@ struct PerspectiveCamera : public Camera
   void commitParameters() override;
   float fovy() const;
   float aspect(float frameAspect) const;
-  mat4 projectionMatrix(float frameAspect, float near, float far) const;
+  mat4 projectionMatrix(
+      float frameAspect, float near, float far) const override;
   bool isValid() const override;
 
  private:
   float m_fovy{M_PI / 3.f};
+  std::optional<float> m_aspect;
+};
+
+struct OrthographicCamera : public Camera
+{
+  OrthographicCamera(WebGPUDeviceGlobalState *s);
+  void commitParameters() override;
+  mat4 projectionMatrix(
+      float frameAspect, float near, float far) const override;
+  bool orthographic() const override;
+  bool isValid() const override;
+
+ private:
+  float m_height{1.f};
   std::optional<float> m_aspect;
 };
 

@@ -15,6 +15,8 @@ Geometry *Geometry::createInstance(
 {
   if (subtype == "triangle")
     return new TriangleGeometry(s);
+  if (subtype == "quad")
+    return new QuadGeometry(s);
   return (Geometry *)new UnknownObject(ANARI_GEOMETRY, s);
 }
 
@@ -23,7 +25,9 @@ Geometry *Geometry::createInstance(
 static const char *kAttributeNames[5] = {
     "color", "attribute0", "attribute1", "attribute2", "attribute3"};
 
-TriangleGeometry::TriangleGeometry(WebGPUDeviceGlobalState *s) : Geometry(s) {}
+TriangleGeometry::TriangleGeometry(WebGPUDeviceGlobalState *s, uint32_t corners)
+    : Geometry(s), m_corners(corners)
+{}
 
 void TriangleGeometry::commitParameters()
 {
@@ -37,8 +41,9 @@ void TriangleGeometry::commitParameters()
   m_index = getParamObject<Array1D>("primitive.index");
 
   if (!m_vertex_position) {
-    reportMessage(
-        ANARI_SEVERITY_WARNING, "missing 'vertex.position' on triangle geometry");
+    reportMessage(ANARI_SEVERITY_WARNING,
+        "missing 'vertex.position' on %s geometry",
+        quads() ? "quad" : "triangle");
   }
 }
 
@@ -82,7 +87,14 @@ std::vector<float4> TriangleGeometry::attribute(
     return readColors(m_vertex_attributes[i].ptr, numVertices());
   if (m_primitive_attributes[i]) {
     perPrimitive = true;
-    return readColors(m_primitive_attributes[i].ptr, numTriangles());
+    std::vector<float4> values =
+        readColors(m_primitive_attributes[i].ptr, numPrimitives());
+    if (!quads())
+      return values;
+    std::vector<float4> perTriangle(numTriangles());
+    for (uint32_t t = 0; t < perTriangle.size(); t++)
+      perTriangle[t] = values[primitiveOf(t)];
+    return perTriangle;
   }
   return readColors(nullptr, numVertices());
 }
@@ -92,22 +104,49 @@ const float *TriangleGeometry::vertexNormals() const
   return m_vertex_normal ? (const float *)m_vertex_normal->data() : nullptr;
 }
 
-const uint32_t *TriangleGeometry::indices() const
+std::vector<uint32_t> TriangleGeometry::triangleIndices() const
 {
-  return m_index ? (const uint32_t *)m_index->data() : nullptr;
+  const uint32_t n = numPrimitives();
+  const uint32_t *index = m_index ? (const uint32_t *)m_index->data() : nullptr;
+  std::vector<uint32_t> corners(size_t(n) * m_corners);
+  for (size_t i = 0; i < corners.size(); i++)
+    corners[i] = index ? index[i] : uint32_t(i);
+  if (!quads())
+    return corners;
+
+  std::vector<uint32_t> triangles(size_t(n) * 6);
+  for (uint32_t q = 0; q < n; q++) {
+    const uint32_t *c = &corners[q * 4];
+    const uint32_t split[6] = {c[0], c[1], c[3], c[2], c[3], c[1]};
+    std::copy(split, split + 6, &triangles[q * 6]);
+  }
+  return triangles;
 }
 
-uint32_t TriangleGeometry::numIndices() const
+uint32_t TriangleGeometry::numPrimitives() const
 {
-  return m_index ? (uint32_t)m_index->totalSize() : 0;
+  if (m_index)
+    return (uint32_t)m_index->totalSize();
+  return numVertices() / m_corners;
 }
 
 uint32_t TriangleGeometry::numTriangles() const
 {
-  if (m_index)
-    return numIndices();
-  return numVertices() / 3;
+  return numPrimitives() * (m_corners - 2);
 }
+
+uint32_t TriangleGeometry::primitiveOf(uint32_t triangle) const
+{
+  return quads() ? triangle / 2 : triangle;
+}
+
+bool TriangleGeometry::quads() const
+{
+  return m_corners == 4;
+}
+
+QuadGeometry::QuadGeometry(WebGPUDeviceGlobalState *s) : TriangleGeometry(s, 4)
+{}
 
 } // namespace anari_webgpu
 

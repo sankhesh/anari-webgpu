@@ -47,8 +47,8 @@ struct PBRUniforms
     uint     hasColors;
     uint     alphaMode;
     float    alphaCutoff;
-    uint     _pad;
-    Image2DParams image;
+    uint     quads;
+    ImageParams image;
 };
 
 [vk::binding(0, 0)] RWStructuredBuffer<float4>    colorBuf;
@@ -76,6 +76,11 @@ uint3 pbr_triangleIndices(uint triIdx)
     return uint3(indices[triIdx*3u], indices[triIdx*3u+1u], indices[triIdx*3u+2u]);
 }
 
+uint pbr_primitiveOf(uint triIdx)
+{
+    return params.quads != 0u ? triIdx >> 1u : triIdx;
+}
+
 VertexSample pbr_fetchVertex(uint triIdx, uint idx, out VertexContext c)
 {
     VertexSample v = VertexSample();
@@ -85,8 +90,8 @@ VertexSample pbr_fetchVertex(uint triIdx, uint idx, out VertexContext c)
     if (params.hasColors != 0u)
         v.color   = pbr_getColor(params.hasColors == 2u ? triIdx : idx);
     v.pointId     = idx;
-    v.cellId      = triIdx;
-    v.primitiveId = triIdx;
+    v.cellId      = pbr_primitiveOf(triIdx);
+    v.primitiveId = pbr_primitiveOf(triIdx);
     v.modelToClip = params.mvp;
     return shadeVertex(shading, hookBlock.hooks, v, c);
 }
@@ -95,18 +100,21 @@ struct PBRTriangle
 {
     VertexSample   v0, v1, v2;
     ScreenTriangle t;
+    float4         opposite;
     uint           id;
 };
 
 bool pbr_setupTriangle(uint triIdx, out PBRTriangle r)
 {
     r = PBRTriangle();
-    r.id = triIdx;
+    r.id = pbr_primitiveOf(triIdx);
     uint3 i = pbr_triangleIndices(triIdx);
-    VertexContext c0, c1, c2;
+    VertexContext c0, c1, c2, c3;
     r.v0 = pbr_fetchVertex(triIdx, i.x, c0);
     r.v1 = pbr_fetchVertex(triIdx, i.y, c1);
     r.v2 = pbr_fetchVertex(triIdx, i.z, c2);
+    if (params.quads != 0u)
+        r.opposite = pbr_fetchVertex(triIdx, indices[(triIdx ^ 1u)*3u], c3).color;
     return setupScreenTriangleClip(projectVertex(hookBlock.hooks, c0, mul(params.mvp, c0.positionMC)),
                                    projectVertex(hookBlock.hooks, c1, mul(params.mvp, c1.positionMC)),
                                    projectVertex(hookBlock.hooks, c2, mul(params.mvp, c2.positionMC)),
@@ -140,8 +148,10 @@ struct PBRSource : ISurfaceSource
         float3 baseRGB = params.baseColor.rgb;
         if (params.hasColors != 0u) {
             float4 vc = r.v0.color*w.x + r.v1.color*w.y + r.v2.color*w.z;
+            if (params.quads != 0u)
+                vc += w.y*w.z*(r.v0.color - r.v1.color + r.opposite - r.v2.color);
             if (params.image.enabled != 0u)
-                vc = sampleImage2D(PBRTexels(), params.image, vc);
+                vc = sampleImage(PBRTexels(), params.image, vc);
             baseRGB = baseRGB * vc.rgb;
         }
         f.diffuseColor = baseRGB;

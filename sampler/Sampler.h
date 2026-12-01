@@ -4,7 +4,7 @@
 #pragma once
 
 #include "Object.h"
-#include "array/Array2D.h"
+#include "array/Array1D.h"
 
 #include <string>
 #include <vector>
@@ -20,11 +20,12 @@ struct Sampler : public Object
 
   virtual float4 eval(float4 attribute) const;
   float4 eval(float2 uv) const { return eval(float4(uv.x, uv.y, 0.f, 1.f)); }
+  virtual std::string inAttribute() const;
 };
 
 enum class SamplerWrap : uint32_t { CLAMP_TO_EDGE, REPEAT, MIRROR_REPEAT };
 
-struct Image2DSampler : public Sampler
+struct ImageSampler : public Sampler
 {
   struct Params
   {
@@ -33,31 +34,60 @@ struct Image2DSampler : public Sampler
     mat4 outTransform{linalg::identity};
     float4 outOffset{0.f, 0.f, 0.f, 0.f};
     bool linearFilter{true};
-    SamplerWrap wrap1{SamplerWrap::CLAMP_TO_EDGE};
-    SamplerWrap wrap2{SamplerWrap::CLAMP_TO_EDGE};
+    SamplerWrap wrap[3]{SamplerWrap::CLAMP_TO_EDGE,
+        SamplerWrap::CLAMP_TO_EDGE,
+        SamplerWrap::CLAMP_TO_EDGE};
   };
 
-  Image2DSampler(WebGPUDeviceGlobalState *s);
+  ImageSampler(WebGPUDeviceGlobalState *s, int dimensions);
   void commitParameters() override;
   bool isValid() const override;
 
   using Sampler::eval;
   float4 eval(float4 attribute) const override;
+  std::string inAttribute() const override;
 
-  const std::string &inAttribute() const { return m_inAttribute; }
   const Params &params() const { return m_params; }
-  uint32_t width() const { return uint32_t(m_width); }
-  uint32_t height() const { return uint32_t(m_height); }
+  uint3 size() const { return m_size; }
   std::vector<float4> texels() const;
 
  private:
-  float4 texel(int32_t x, int32_t y) const;
+  const void *imageData() const;
+  float4 texel(int32_t x, int32_t y, int32_t z) const;
 
-  helium::IntrusivePtr<Array2D> m_image;
+  int m_dimensions{2};
+  helium::IntrusivePtr<helium::Array> m_image;
   std::string m_inAttribute{"attribute0"};
   Params m_params;
-  uint64_t m_width{0};
-  uint64_t m_height{0};
+  uint3 m_size{0u, 0u, 0u};
+};
+
+struct TransformSampler : public Sampler
+{
+  TransformSampler(WebGPUDeviceGlobalState *s);
+  void commitParameters() override;
+
+  using Sampler::eval;
+  float4 eval(float4 attribute) const override;
+  std::string inAttribute() const override;
+
+ private:
+  std::string m_inAttribute{"attribute0"};
+  mat4 m_outTransform{linalg::identity};
+  float4 m_outOffset{0.f, 0.f, 0.f, 0.f};
+};
+
+struct PrimitiveSampler : public Sampler
+{
+  PrimitiveSampler(WebGPUDeviceGlobalState *s);
+  void commitParameters() override;
+  bool isValid() const override;
+
+  float4 at(uint32_t primitive) const;
+
+ private:
+  helium::IntrusivePtr<Array1D> m_array;
+  uint64_t m_offset{0};
 };
 
 } // namespace anari_webgpu

@@ -650,7 +650,7 @@ struct VolumeUniforms
   float eye[4];
   float valueMin, valueScale, baseStep, unitDistance;
   uint32_t width, height, colorCount, opacityCount;
-  uint32_t maxSteps, nearest, _pad, cellCount;
+  uint32_t maxSteps, nearest, orthographic, cellCount;
 };
 
 static mat4 volumeTextureToWorld(
@@ -688,19 +688,19 @@ static void copyMatrix(float *dst, const mat4 &m)
       dst[c * 4 + r] = m[c][r];
 }
 
-struct Image2DUniforms
+struct ImageUniforms
 {
   float inTransform[16];
   float inOffset[4];
   float outTransform[16];
   float outOffset[4];
-  uint32_t enabled, width, height, linearFilter, wrap1, wrap2, _pad[2];
+  uint32_t enabled, width, height, linearFilter, wrap1, wrap2, depth, wrap3;
 };
 
-static Image2DUniforms image2DUniforms(const Image2DSampler *s)
+static ImageUniforms imageUniforms(const ImageSampler *s)
 {
-  Image2DUniforms u{};
-  const Image2DSampler::Params p = s ? s->params() : Image2DSampler::Params{};
+  ImageUniforms u{};
+  const ImageSampler::Params p = s ? s->params() : ImageSampler::Params{};
   for (int c = 0; c < 4; c++) {
     for (int r = 0; r < 4; r++) {
       u.inTransform[c*4+r] = p.inTransform[c][r];
@@ -709,13 +709,46 @@ static Image2DUniforms image2DUniforms(const Image2DSampler *s)
     u.inOffset[c] = p.inOffset[c];
     u.outOffset[c] = p.outOffset[c];
   }
+  const uint3 size = s ? s->size() : uint3(1u, 1u, 1u);
   u.enabled = s ? 1 : 0;
-  u.width = s ? s->width() : 1;
-  u.height = s ? s->height() : 1;
+  u.width = size.x;
+  u.height = size.y;
+  u.depth = size.z;
   u.linearFilter = p.linearFilter ? 1 : 0;
-  u.wrap1 = static_cast<uint32_t>(p.wrap1);
-  u.wrap2 = static_cast<uint32_t>(p.wrap2);
+  u.wrap1 = static_cast<uint32_t>(p.wrap[0]);
+  u.wrap2 = static_cast<uint32_t>(p.wrap[1]);
+  u.wrap3 = static_cast<uint32_t>(p.wrap[2]);
   return u;
+}
+
+static std::vector<float4> surfaceColors(const TriangleGeometry &geom,
+    const Material *material, bool &perPrimitive)
+{
+  perPrimitive = false;
+  std::vector<float4> colors;
+  if (!material)
+    return colors;
+  const Sampler *sampler = material->colorSampler();
+  if (auto *primitive = dynamic_cast<const PrimitiveSampler *>(sampler)) {
+    perPrimitive = true;
+    colors.resize(geom.numTriangles());
+    for (uint32_t t = 0; t < colors.size(); t++)
+      colors[t] = primitive->at(geom.primitiveOf(t));
+    return colors;
+  }
+  if (!material->colorAttribute().empty())
+    colors = geom.attribute(material->colorAttribute(), perPrimitive);
+  if (auto *transform = dynamic_cast<const TransformSampler *>(sampler)) {
+    for (auto &c : colors)
+      c = transform->eval(c);
+  }
+  return colors;
+}
+
+static mat4 projectionOf(const Camera &camera, float aspect)
+{
+  return camera.projectionMatrix(
+      aspect, camera.orthographic() ? 0.f : kNear, kFar);
 }
 
 // ---------------------------------------------------------------------------
@@ -799,11 +832,9 @@ void Frame::render()
       }
 
       {
-        auto *cam = dynamic_cast<PerspectiveCamera *>(m_camera.ptr);
+        const Camera &cam = *m_camera;
         float aspect = float(m_size.x) / float(m_size.y);
-        mat4 vp = cam ? linalg::mul(cam->projectionMatrix(aspect, kNear, kFar),
-                            cam->viewMatrix())
-                      : mat4(linalg::identity);
+        mat4 vp = linalg::mul(projectionOf(cam, aspect), cam.viewMatrix());
 
         float3 lightDir{0.f, -1.f, -1.f};
         float3 lightColor{1.f, 1.f, 1.f};
@@ -835,24 +866,17 @@ void Frame::render()
             uint32_t numTris  = geom->numTriangles();
             const float    *pos  = geom->vertexPositions();
             const float    *norm = geom->vertexNormals();
-            const uint32_t *idx  = geom->indices();
             const auto *material = surf->material();
             bool perPrimitive = false;
-            std::vector<float4> colors;
-            if (material && !material->colorAttribute().empty())
-              colors = geom->attribute(material->colorAttribute(), perPrimitive);
+            std::vector<float4> colors = surfaceColors(*geom, material, perPrimitive);
             const float    *col  = colors.empty() ? nullptr : &colors[0].x;
-            const Image2DSampler *image = material ? material->colorSampler() : nullptr;
+            const ImageSampler *image = material
+                ? dynamic_cast<const ImageSampler *>(material->colorSampler())
+                : nullptr;
             std::vector<float4> texels = image ? image->texels()
                                                : std::vector<float4>(1, float4(1.f, 1.f, 1.f, 1.f));
 
-            std::vector<uint32_t> indexData;
-            if (idx) {
-              indexData.assign(idx, idx + numTris * 3);
-            } else {
-              indexData.resize(numTris * 3);
-              for (uint32_t i = 0; i < numTris * 3; i++) indexData[i] = i;
-            }
+            std::vector<uint32_t> indexData = geom->triangleIndices();
 
             float dummyNorm[3] = {0.f, 1.f, 0.f};
             float dummyCol[4]  = {1.f, 1.f, 1.f, 1.f};
@@ -881,8 +905,8 @@ void Frame::render()
                 float lightDir[3]; float ambientRadiance;
                 float lightColor[3]; float lightIrradiance;
                 uint32_t width, height, numTriangles, hasNormals;
-                uint32_t hasColors; uint32_t alphaMode; float alphaCutoff; uint32_t _pad;
-                Image2DUniforms image;
+                uint32_t hasColors; uint32_t alphaMode; float alphaCutoff; uint32_t quads;
+                ImageUniforms image;
               } pu;
 
               for (int c=0;c<4;c++) for (int r=0;r<4;r++) pu.mvp[c*4+r]=mvp[c][r];
@@ -903,7 +927,8 @@ void Frame::render()
               pu.hasNormals=norm?1:0; pu.hasColors=col?(perPrimitive?2:1):0;
               pu.alphaMode   = static_cast<uint32_t>(pbrMat->alphaMode());
               pu.alphaCutoff = pbrMat->alphaCutoff();
-              pu.image       = image2DUniforms(image);
+              pu.quads       = geom->quads() ? 1 : 0;
+              pu.image       = imageUniforms(image);
 
               WGPUBuffer ub = uploadUniform(device, queue, &pu, sizeof(pu));
 
@@ -963,8 +988,8 @@ void Frame::render()
                 float materialColor[4];
                 float lightDir[3]; float ambientRadiance;
                 uint32_t width, height, numTriangles, hasNormals;
-                uint32_t hasColors, alphaMode; float alphaCutoff; uint32_t _pad;
-                Image2DUniforms image;
+                uint32_t hasColors, alphaMode; float alphaCutoff; uint32_t quads;
+                ImageUniforms image;
               } ru;
 
               for (int c=0;c<4;c++) for (int r=0;r<4;r++) ru.mvp[c*4+r]=mvp[c][r];
@@ -977,7 +1002,8 @@ void Frame::render()
               ru.hasNormals=norm?1:0; ru.hasColors=col?(perPrimitive?2:1):0;
               ru.alphaMode = matteMat ? static_cast<uint32_t>(matteMat->alphaMode()) : 0;
               ru.alphaCutoff = matteMat ? matteMat->alphaCutoff() : 0.5f;
-              ru.image = image2DUniforms(image);
+              ru.quads = geom->quads() ? 1 : 0;
+              ru.image = imageUniforms(image);
 
               WGPUBuffer ub = uploadUniform(device, queue, &ru, sizeof(ru));
 
@@ -1038,19 +1064,17 @@ void Frame::render()
         }
       }
 
-      auto *volCam = dynamic_cast<PerspectiveCamera *>(m_camera.ptr);
+      const Camera &volCam = *m_camera;
       const float volAspect = float(m_size.x) / float(m_size.y);
-      const mat4 volVP = volCam
-          ? linalg::mul(volCam->projectionMatrix(volAspect, kNear, kFar),
-                volCam->viewMatrix())
-          : mat4(linalg::identity);
+      const mat4 volVP =
+          linalg::mul(projectionOf(volCam, volAspect), volCam.viewMatrix());
       const float samplingRate =
           m_renderer ? m_renderer->volumeSamplingRate() : 0.5f;
       const uint64_t depthBytes = numPixels * sizeof(uint32_t);
       WGPUBuffer surfaceDepth = nullptr;
 
       for (auto *inst : m_world->instances()) {
-        if (!inst || !inst->group() || !volCam) continue;
+        if (!inst || !inst->group()) continue;
         for (auto *vol : inst->group()->volumes()) {
           auto *tfVol = dynamic_cast<const TransferFunction1DVolume *>(vol);
           if (!tfVol || !tfVol->isValid()) continue;
@@ -1089,7 +1113,7 @@ void Frame::render()
           vu.cellDims[0] = float(cellDims.x); vu.cellDims[1] = float(cellDims.y);
           vu.cellDims[2] = float(cellDims.z);
           vu.cellDims[3] = float(StructuredRegularField::kCellSize);
-          const float3 eye = volCam->position();
+          const float3 eye = volCam.position();
           vu.eye[0] = eye.x; vu.eye[1] = eye.y; vu.eye[2] = eye.z;
           vu.valueMin = range.x;
           vu.valueScale = range.y != range.x ? 1.f / (range.y - range.x) : 0.f;
@@ -1101,6 +1125,7 @@ void Frame::render()
           vu.opacityCount = uint32_t(opacities.size());
           vu.maxSteps = volumeMaxSteps(textureToWorld, baseStep);
           vu.nearest = field.nearestFilter() ? 1u : 0u;
+          vu.orthographic = volCam.orthographic() ? 1u : 0u;
           vu.cellCount = uint32_t(ranges.size());
 
           const uint64_t voxelBytes = values.size() * sizeof(float);
@@ -1239,13 +1264,12 @@ done:
 
 void Frame::depthToDistance()
 {
-  auto *cam = dynamic_cast<PerspectiveCamera *>(m_camera.ptr);
-  if (m_depthBuffer.empty() || !cam)
+  if (m_depthBuffer.empty() || !m_camera)
     return;
 
   const float aspect = float(m_size.x) / float(m_size.y);
-  const mat4 projInv =
-      linalg::inverse(cam->projectionMatrix(aspect, kNear, kFar));
+  const bool orthographic = m_camera->orthographic();
+  const mat4 projInv = linalg::inverse(projectionOf(*m_camera, aspect));
   for (uint32_t y = 0; y < m_size.y; y++) {
     for (uint32_t x = 0; x < m_size.x; x++) {
       float &d = m_depthBuffer[y * m_size.x + x];
@@ -1256,7 +1280,7 @@ void Frame::depthToDistance()
               (y + 0.5f) / m_size.y * 2.f - 1.f,
               d,
               1.f));
-      d = linalg::length(p.xyz() / p.w);
+      d = orthographic ? -p.z : linalg::length(p.xyz() / p.w);
     }
   }
 }
@@ -1271,13 +1295,8 @@ void Frame::softwareRasterize()
       || m_zBuffer.size() < size_t(m_size.x) * size_t(m_size.y))
     return;
 
-  auto *cam = dynamic_cast<PerspectiveCamera *>(m_camera.ptr);
-  if (!cam)
-    return;
-
   float aspect = float(m_size.x) / float(m_size.y);
-  mat4 vp = linalg::mul(
-      cam->projectionMatrix(aspect, kNear, kFar), cam->viewMatrix());
+  mat4 vp = linalg::mul(projectionOf(*m_camera, aspect), m_camera->viewMatrix());
 
   float3 lightDir = linalg::normalize(float3(0.f,-1.f,-1.f));
   float3 lightColor{1.f,1.f,1.f};
@@ -1313,13 +1332,15 @@ void Frame::softwareRasterize()
       const float    *normals   = geom->vertexNormals();
       const auto *material = surf->material();
       bool perPrimitive = false;
-      std::vector<float4> colors;
-      if (material && !material->colorAttribute().empty())
-        colors = geom->attribute(material->colorAttribute(), perPrimitive);
-      const Image2DSampler *image = material ? material->colorSampler() : nullptr;
+      const std::vector<float4> colors =
+          surfaceColors(*geom, material, perPrimitive);
+      const ImageSampler *image = material
+          ? dynamic_cast<const ImageSampler *>(material->colorSampler())
+          : nullptr;
       bool perPrimitiveUV = false;
       const std::vector<float4> texcoords = geom->attribute("attribute0", perPrimitiveUV);
-      const uint32_t *indices   = geom->indices();
+      const std::vector<uint32_t> indices = geom->triangleIndices();
+      const bool quads = geom->quads();
       uint32_t numTris          = geom->numTriangles();
 
       auto *pbrMat  = dynamic_cast<const PhysicallyBasedMaterial *>(surf->material());
@@ -1331,9 +1352,8 @@ void Frame::softwareRasterize()
       }
 
       for (uint32_t t = 0; t < numTris; t++) {
-        uint32_t i0, i1, i2;
-        if (indices) { i0=indices[t*3]; i1=indices[t*3+1]; i2=indices[t*3+2]; }
-        else         { i0=t*3; i1=t*3+1; i2=t*3+2; }
+        const uint32_t i0 = indices[t*3], i1 = indices[t*3+1], i2 = indices[t*3+2];
+        const uint32_t i3 = quads ? indices[(t^1u)*3] : i0;
 
         float3 p0{positions[i0*3], positions[i0*3+1], positions[i0*3+2]};
         float3 p1{positions[i1*3], positions[i1*3+1], positions[i1*3+2]};
@@ -1351,14 +1371,18 @@ void Frame::softwareRasterize()
         const float4 &t0 = texcoords[perPrimitiveUV ? t : i0];
         const float4 &t1 = texcoords[perPrimitiveUV ? t : i1];
         const float4 &t2 = texcoords[perPrimitiveUV ? t : i2];
+        const float4 &t3 = texcoords[perPrimitiveUV ? t : i3];
         float2 uv0{t0.x, t0.y}, uv1{t1.x, t1.y}, uv2{t2.x, t2.y};
+        const float2 uvCorner{t0.x - t1.x + t3.x - t2.x, t0.y - t1.y + t3.y - t2.y};
 
-        float4 c0{1.f, 1.f, 1.f, 1.f}, c1 = c0, c2 = c0;
+        float4 c0{1.f, 1.f, 1.f, 1.f}, c1 = c0, c2 = c0, c3 = c0;
         if (!colors.empty()) {
           c0 = colors[perPrimitive ? t : i0];
           c1 = colors[perPrimitive ? t : i1];
           c2 = colors[perPrimitive ? t : i2];
+          c3 = colors[perPrimitive ? t : i3];
         }
+        const float4 cCorner = quads ? c0 - c1 + c3 - c2 : float4(0.f);
 
         auto transform = [&](float3 p) {
           return linalg::mul(mvp, float4(p.x,p.y,p.z,1.f));
@@ -1406,10 +1430,12 @@ void Frame::softwareRasterize()
               m_depthBuffer[outputIndex(px, py)] = depth;
 
             float2 uv{uv0.x*w0+uv1.x*w1+uv2.x*w2, uv0.y*w0+uv1.y*w1+uv2.y*w2};
+            if (quads)
+              uv += w1 * w2 * uvCorner;
             float3 N = linalg::normalize(n0*w0 + n1*w1 + n2*w2);
             float3 L = linalg::normalize(-lightDir);
 
-            float4 attr = c0*w0 + c1*w1 + c2*w2;
+            float4 attr = c0*w0 + c1*w1 + c2*w2 + w1*w2*cCorner;
             if (image)
               attr = image->eval(attr);
 
@@ -1497,14 +1523,13 @@ void Frame::softwareRasterize()
 
 void Frame::softwareRaymarchVolume()
 {
-  auto *cam = dynamic_cast<PerspectiveCamera *>(m_camera.ptr);
-  if (!m_world || !cam || m_size.x == 0 || m_size.y == 0
+  if (!m_world || !m_camera || m_size.x == 0 || m_size.y == 0
       || m_zBuffer.size() < size_t(m_size.x) * size_t(m_size.y))
     return;
 
+  const Camera &cam = *m_camera;
   const float aspect = float(m_size.x) / float(m_size.y);
-  const mat4 vp = linalg::mul(
-      cam->projectionMatrix(aspect, kNear, kFar), cam->viewMatrix());
+  const mat4 vp = linalg::mul(projectionOf(cam, aspect), cam.viewMatrix());
   const mat4 vpInv = linalg::inverse(vp);
   const float samplingRate =
       m_renderer ? m_renderer->volumeSamplingRate() : 0.5f;
@@ -1550,7 +1575,8 @@ void Frame::softwareRaymarchVolume()
         for (uint32_t px = 0; px < m_size.x; px++) {
           const float2 ndc((px + 0.5f) / m_size.x * 2.f - 1.f,
               1.f - (py + 0.5f) / m_size.y * 2.f);
-          const float3 origin = cam->position();
+          const float3 origin =
+              cam.orthographic() ? unproject(ndc, 0.f) : cam.position();
           const float3 farPoint = unproject(ndc, 1.f);
           const float3 dir = linalg::normalize(farPoint - origin);
           float tLimit = linalg::length(farPoint - origin);

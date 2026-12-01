@@ -15,6 +15,8 @@ Camera *Camera::createInstance(
 {
   if (type == "perspective")
     return new PerspectiveCamera(s);
+  if (type == "orthographic")
+    return new OrthographicCamera(s);
   return (Camera *)new UnknownObject(ANARI_CAMERA, s);
 }
 
@@ -59,6 +61,29 @@ mat4 Camera::viewMatrix() const
   return view;
 }
 
+mat4 Camera::projectionMatrix(float, float, float) const
+{
+  return linalg::identity;
+}
+
+bool Camera::orthographic() const
+{
+  return false;
+}
+
+mat4 Camera::imageRegionMatrix() const
+{
+  const float4 r = m_imageRegion;
+  const float sx = 1.f / (r.z - r.x);
+  const float sy = 1.f / (r.w - r.y);
+  mat4 region = linalg::identity;
+  region[0][0] = sx;
+  region[1][1] = sy;
+  region[3][0] = (1.f - r.x - r.z) * sx;
+  region[3][1] = (1.f - r.y - r.w) * sy;
+  return region;
+}
+
 // PerspectiveCamera //////////////////////////////////////////////////////////
 
 PerspectiveCamera::PerspectiveCamera(WebGPUDeviceGlobalState *s) : Camera(s) {}
@@ -92,21 +117,49 @@ mat4 PerspectiveCamera::projectionMatrix(
   proj[1] = {0.f, 1.f / th, 0.f, 0.f};
   proj[2] = {0.f, 0.f, far / (near - far), -1.f};
   proj[3] = {0.f, 0.f, (far * near) / (near - far), 0.f};
-
-  const float4 r = m_imageRegion;
-  const float sx = 1.f / (r.z - r.x);
-  const float sy = 1.f / (r.w - r.y);
-  mat4 region = linalg::identity;
-  region[0][0] = sx;
-  region[1][1] = sy;
-  region[3][0] = (1.f - r.x - r.z) * sx;
-  region[3][1] = (1.f - r.y - r.w) * sy;
-  return linalg::mul(region, proj);
+  return linalg::mul(imageRegionMatrix(), proj);
 }
 
 bool PerspectiveCamera::isValid() const
 {
   return true;
+}
+
+// OrthographicCamera /////////////////////////////////////////////////////////
+
+OrthographicCamera::OrthographicCamera(WebGPUDeviceGlobalState *s) : Camera(s)
+{}
+
+void OrthographicCamera::commitParameters()
+{
+  Camera::commitParameters();
+  m_height = getParam<float>("height", 1.f);
+  if (hasParam("aspect", ANARI_FLOAT32))
+    m_aspect = getParam<float>("aspect", 1.f);
+  else
+    m_aspect.reset();
+}
+
+mat4 OrthographicCamera::projectionMatrix(
+    float frameAspect, float near, float far) const
+{
+  const float width = m_height * m_aspect.value_or(frameAspect);
+  mat4 proj;
+  proj[0] = {2.f / width, 0.f, 0.f, 0.f};
+  proj[1] = {0.f, 2.f / m_height, 0.f, 0.f};
+  proj[2] = {0.f, 0.f, 1.f / (near - far), 0.f};
+  proj[3] = {0.f, 0.f, near / (near - far), 1.f};
+  return linalg::mul(imageRegionMatrix(), proj);
+}
+
+bool OrthographicCamera::orthographic() const
+{
+  return true;
+}
+
+bool OrthographicCamera::isValid() const
+{
+  return m_height > 0.f;
 }
 
 } // namespace anari_webgpu
