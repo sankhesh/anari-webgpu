@@ -187,3 +187,189 @@ public float3 lightIrradiance(SceneLight l, float3 position, out float3 L)
     }
     return l.emission * (weight / d2);
 }
+
+public static const uint kShapeTriangles = 0u;
+public static const uint kShapeSphere    = 1u;
+public static const uint kShapeCylinder  = 2u;
+public static const uint kShapeCone      = 3u;
+public static const uint kShapeCurve     = 4u;
+
+public struct RoundPrimitive
+{
+    public float3 p0   = float3(0.f);
+    public float  r0   = 0.f;
+    public float3 p1   = float3(0.f);
+    public float  r1   = 0.f;
+    public float4 c0   = float4(1.f);
+    public float4 c1   = float4(1.f);
+    public uint   caps = 0u;
+};
+
+public struct RoundHit
+{
+    public float3 position = float3(0.f);
+    public float3 normal   = float3(0.f, 0.f, 1.f);
+    public float  u        = 0.f;
+    public float  depth    = 0.f;
+    public bool   front    = true;
+};
+
+public bool roundBounds(RoundPrimitive p, float4x4 mvp, uint width, uint height,
+                        out int4 box)
+{
+    float  W  = float(width);
+    float  H  = float(height);
+    float3 lo = min(p.p0 - p.r0, p.p1 - p.r1);
+    float3 hi = max(p.p0 + p.r0, p.p1 + p.r1);
+    float2 smin = float2(W, H);
+    float2 smax = float2(-1.f, -1.f);
+    bool   behind = false;
+    for (uint i = 0u; i < 8u; i++) {
+        float3 c = float3((i & 1u) != 0u ? hi.x : lo.x,
+                          (i & 2u) != 0u ? hi.y : lo.y,
+                          (i & 4u) != 0u ? hi.z : lo.z);
+        float4 clip = mul(mvp, float4(c, 1.f));
+        if (clip.w <= 1e-6f) {
+            behind = true;
+            continue;
+        }
+        float2 ndc = clip.xy / clip.w;
+        float2 s   = float2((ndc.x*0.5f+0.5f)*W, (1.f-(ndc.y*0.5f+0.5f))*H);
+        smin = min(smin, s);
+        smax = max(smax, s);
+    }
+    if (behind) {
+        smin = float2(0.f, 0.f);
+        smax = float2(W, H);
+    }
+    box = int4(int(max(floor(smin.x), 0.f)), int(max(floor(smin.y), 0.f)),
+               int(min(smax.x, W-1.f)), int(min(smax.y, H-1.f)));
+    return box.x <= box.z && box.y <= box.w;
+}
+
+public void pixelRay(float4x4 clipToModel, uint width, uint height, int px, int py,
+                     out float3 origin, out float3 dir, out float tFar)
+{
+    float2 ndc = float2((float(px)+0.5f)/float(width)*2.f-1.f,
+                        1.f-(float(py)+0.5f)/float(height)*2.f);
+    float4 a = mul(clipToModel, float4(ndc, 0.f, 1.f));
+    float4 b = mul(clipToModel, float4(ndc, 1.f, 1.f));
+    origin = a.xyz / a.w;
+    float3 d = b.xyz / b.w - origin;
+    tFar = length(d);
+    dir  = d / tFar;
+}
+
+void intersectSphere(float3 o, float3 d, float3 c, float r, float u,
+                     inout float tBest, inout float3 nBest, inout float uBest)
+{
+    float3 f    = o - c;
+    float  b    = -dot(f, d);
+    float3 l    = f + b*d;
+    float  disc = r*r - dot(l, l);
+    if (r <= 0.f || disc < 0.f)
+        return;
+    float q  = b + (b >= 0.f ? 1.f : -1.f) * sqrt(disc);
+    float t0 = q != 0.f ? (dot(f, f) - r*r) / q : 0.f;
+    float t1 = q;
+    float t  = min(t0, t1) >= 0.f ? min(t0, t1) : max(t0, t1);
+    if (t < 0.f || t >= tBest)
+        return;
+    tBest = t;
+    nBest = (f + t*d) / r;
+    uBest = u;
+}
+
+void intersectConeBody(float3 o, float3 d, float3 pa, float3 pb, float ra, float rb,
+                       inout float tBest, inout float3 nBest, inout float uBest)
+{
+    float3 ba = pb - pa;
+    float3 oa = o - pa;
+    float  m0 = dot(ba, ba);
+    if (m0 <= 0.f || max(ra, rb) <= 0.f)
+        return;
+    float m1 = dot(oa, ba);
+    float m2 = dot(d, ba);
+    float m3 = dot(d, oa);
+    float m5 = dot(oa, oa);
+    float rr = ra - rb;
+    float hy = m0 + rr*rr;
+    float k2 = m0*m0 - m2*m2*hy;
+    float k1 = m0*m0*m3 - m1*m2*hy + m0*ra*rr*m2;
+    float k0 = m0*m0*m5 - m1*m1*hy + m0*ra*(2.f*rr*m1 - m0*ra);
+    float t0, t1;
+    if (abs(k2) > 1e-6f * m0*m0) {
+        float h = k1*k1 - k2*k0;
+        if (h < 0.f)
+            return;
+        float sh = sqrt(h);
+        t0 = (-k1 - sh) / k2;
+        t1 = (-k1 + sh) / k2;
+    } else if (abs(k1) > 0.f) {
+        t0 = t1 = -0.5f * k0 / k1;
+    } else {
+        return;
+    }
+    for (uint i = 0u; i < 2u; i++) {
+        float t = i == 0u ? t0 : t1;
+        float y = m1 + t*m2;
+        if (t < 0.f || t >= tBest || y < 0.f || y > m0)
+            continue;
+        tBest = t;
+        nBest = normalize(m0*(m0*(oa + t*d) + rr*ba*ra) - ba*hy*y);
+        uBest = y / m0;
+    }
+}
+
+void intersectDisc(float3 o, float3 d, float3 c, float3 n, float r, float u,
+                   inout float tBest, inout float3 nBest, inout float uBest)
+{
+    float denom = dot(d, n);
+    if (r <= 0.f || denom == 0.f)
+        return;
+    float  t = dot(c - o, n) / denom;
+    float3 x = o + t*d - c;
+    if (t < 0.f || t >= tBest || dot(x, x) > r*r)
+        return;
+    tBest = t;
+    nBest = n;
+    uBest = u;
+}
+
+public bool roundHit(uint shape, RoundPrimitive p, float4x4 clipToModel, float4x4 mvp,
+                     uint width, uint height, int px, int py, out RoundHit h)
+{
+    h = RoundHit();
+    float3 o, d;
+    float  tFar;
+    pixelRay(clipToModel, width, height, px, py, o, d, tFar);
+    float  t = tFar;
+    float3 n = float3(0.f, 0.f, 1.f);
+    float  u = 0.f;
+    if (shape == kShapeSphere) {
+        intersectSphere(o, d, p.p0, p.r0, 0.f, t, n, u);
+    } else {
+        intersectConeBody(o, d, p.p0, p.p1, p.r0, p.r1, t, n, u);
+        if (shape == kShapeCurve) {
+            intersectSphere(o, d, p.p0, p.r0, 0.f, t, n, u);
+            intersectSphere(o, d, p.p1, p.r1, 1.f, t, n, u);
+        } else {
+            float3 axis = normalize(p.p1 - p.p0);
+            if ((p.caps & 1u) != 0u)
+                intersectDisc(o, d, p.p0, -axis, p.r0, 0.f, t, n, u);
+            if ((p.caps & 2u) != 0u)
+                intersectDisc(o, d, p.p1, axis, p.r1, 1.f, t, n, u);
+        }
+    }
+    if (t >= tFar)
+        return false;
+    h.position = o + t*d;
+    h.normal   = n;
+    h.u        = u;
+    h.front    = dot(n, d) < 0.f;
+    float4 clip = mul(mvp, float4(h.position, 1.f));
+    if (clip.w <= 0.f)
+        return false;
+    h.depth = clip.z / clip.w;
+    return h.depth >= 0.f && h.depth <= 1.f;
+}

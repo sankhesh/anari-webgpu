@@ -36,16 +36,17 @@ struct PBRUniforms
     float4x4 modelView;
     float4x4 normalMatrix;
     float4x4 projection;
+    float4x4 clipToModel;
     float4   baseColor;
     float4   emissive;
     float4   metallicRoughness;
     float    ambientRadiance;
     uint     numLights;
     uint     parallel;
-    uint     _pad0;
+    uint     shape;
     uint     width;
     uint     height;
-    uint     numTriangles;
+    uint     numPrimitives;
     uint     hasNormals;
     uint     hasColors;
     uint     alphaMode;
@@ -142,18 +143,52 @@ FragmentContext pbr_fragment(PBRTriangle r, float3 w, int px, int py, float dept
     return f;
 }
 
+float4 pbr_triangleColor(PBRTriangle r, float3 w)
+{
+    float4 vc = r.v0.color*w.x + r.v1.color*w.y + r.v2.color*w.z;
+    if (params.quads != 0u)
+        vc += w.y*w.z*(r.v0.color - r.v1.color + r.opposite - r.v2.color);
+    return vc;
+}
+
+RoundPrimitive pbr_fetchRound(uint i)
+{
+    RoundPrimitive p = RoundPrimitive();
+    p.p0 = float3(positions[i*8u],    positions[i*8u+1u], positions[i*8u+2u]);
+    p.r0 = positions[i*8u+3u];
+    p.p1 = float3(positions[i*8u+4u], positions[i*8u+5u], positions[i*8u+6u]);
+    p.r1 = positions[i*8u+7u];
+    if (params.hasColors != 0u) {
+        p.c0 = pbr_getColor(i*2u);
+        p.c1 = pbr_getColor(i*2u+1u);
+    }
+    p.caps = indices[i];
+    return p;
+}
+
+FragmentContext pbr_roundFragment(RoundHit h, uint id, int px, int py)
+{
+    FragmentContext f = FragmentContext();
+    f.positionVC  = float4(h.position, 1.f);
+    f.normalVC    = h.normal;
+    f.uv          = float2(h.u, 0.f);
+    f.fragCoord   = float4(float(px) + 0.5f, float(py) + 0.5f, h.depth, 1.f);
+    f.depth       = h.depth;
+    f.primitiveId = id;
+    f.cellId      = id;
+    f.frontFacing = h.front;
+    return f;
+}
+
 struct PBRSource : ISurfaceSource
 {
-    PBRTriangle r;
-    float3      w;
+    float4 color;
 
     void colors(inout FragmentContext f)
     {
         float3 baseRGB = params.baseColor.rgb;
         if (params.hasColors != 0u) {
-            float4 vc = r.v0.color*w.x + r.v1.color*w.y + r.v2.color*w.z;
-            if (params.quads != 0u)
-                vc += w.y*w.z*(r.v0.color - r.v1.color + r.opposite - r.v2.color);
+            float4 vc = color;
             if (params.image.enabled != 0u)
                 vc = sampleImage(PBRTexels(), params.image, vc);
             baseRGB = baseRGB * vc.rgb;
@@ -205,12 +240,50 @@ bool pbr_fragmentDepth(PBRSource source, inout FragmentContext f, out SurfaceSam
     return true;
 }
 
+void pbr_roundPass(uint idx, bool depthPass)
+{
+    if (idx >= params.numPrimitives)
+        return;
+    RoundPrimitive p = pbr_fetchRound(idx);
+    int4 box;
+    if (!roundBounds(p, params.mvp, params.width, params.height, box))
+        return;
+    for (int py = box.y; py <= box.w; py++) {
+        for (int px = box.x; px <= box.z; px++) {
+            RoundHit h;
+            if (!roundHit(params.shape, p, params.clipToModel, params.mvp,
+                          params.width, params.height, px, py, h))
+                continue;
+            PBRSource       source = { lerp(p.c0, p.c1, h.u) };
+            FragmentContext f      = pbr_roundFragment(h, idx, px, py);
+            SurfaceSample   s;
+            float           depth;
+            if (!pbr_fragmentDepth(source, f, s, depth))
+                continue;
+            uint pixIdx = uint(py)*params.width + uint(px);
+            if (depthPass) {
+                depthBufI[pixIdx].min(depthToU32(depth));
+                continue;
+            }
+            if (depthToU32(depth) > depthBufI[pixIdx].load() + kDepthTolerance)
+                continue;
+            if (!surfaceShade(shading, hookBlock.hooks, source, f, s))
+                continue;
+            colorBuf[pixIdx] = f.color;
+        }
+    }
+}
+
 [shader("compute")]
 [numthreads(256, 1, 1)]
 void pbr_depth_main(uint3 gid : SV_DispatchThreadID)
 {
+    if (params.shape != kShapeTriangles) {
+        pbr_roundPass(gid.x, true);
+        return;
+    }
     uint triIdx = gid.x;
-    if (triIdx >= params.numTriangles)
+    if (triIdx >= params.numPrimitives)
         return;
 
     PBRTriangle r;
@@ -222,7 +295,7 @@ void pbr_depth_main(uint3 gid : SV_DispatchThreadID)
             float3 w = barycentric(r.t, px, py);
             if (!covered(w))
                 continue;
-            PBRSource       source = { r, w };
+            PBRSource       source = { pbr_triangleColor(r, w) };
             FragmentContext f      = pbr_fragment(r, w, px, py, interpolateDepth(r.t, w));
             SurfaceSample   s;
             float           depth;
@@ -238,8 +311,12 @@ void pbr_depth_main(uint3 gid : SV_DispatchThreadID)
 [numthreads(256, 1, 1)]
 void pbr_main(uint3 gid : SV_DispatchThreadID)
 {
+    if (params.shape != kShapeTriangles) {
+        pbr_roundPass(gid.x, false);
+        return;
+    }
     uint triIdx = gid.x;
-    if (triIdx >= params.numTriangles)
+    if (triIdx >= params.numPrimitives)
         return;
 
     PBRTriangle r;
@@ -251,7 +328,7 @@ void pbr_main(uint3 gid : SV_DispatchThreadID)
             float3 w = barycentric(r.t, px, py);
             if (!covered(w))
                 continue;
-            PBRSource       source = { r, w };
+            PBRSource       source = { pbr_triangleColor(r, w) };
             FragmentContext f      = pbr_fragment(r, w, px, py, interpolateDepth(r.t, w));
             SurfaceSample   s;
             float           depth;

@@ -747,6 +747,67 @@ static std::vector<float4> surfaceColors(const TriangleGeometry &geom,
   return colors;
 }
 
+static std::vector<float4> roundColors(
+    const RoundGeometry &geom, const Material *material)
+{
+  std::vector<float4> colors;
+  if (!material)
+    return colors;
+  const Sampler *sampler = material->colorSampler();
+  if (auto *primitive = dynamic_cast<const PrimitiveSampler *>(sampler)) {
+    colors.resize(size_t(geom.numPrimitives()) * 2);
+    for (uint32_t i = 0; i < geom.numPrimitives(); i++)
+      colors[size_t(i) * 2] = colors[size_t(i) * 2 + 1] = primitive->at(i);
+    return colors;
+  }
+  if (!material->colorAttribute().empty())
+    colors = geom.attribute(material->colorAttribute());
+  if (auto *transform = dynamic_cast<const TransformSampler *>(sampler)) {
+    for (auto &c : colors)
+      c = transform->eval(c);
+  }
+  return colors;
+}
+
+static_assert(sizeof(RoundPrimitive) == 32, "RoundPrimitive must be 8 floats");
+
+struct GeometryData
+{
+  const void *positions{nullptr};
+  uint64_t positionBytes{0};
+  const float *normals{nullptr};
+  std::vector<float4> colors;
+  bool perPrimitive{false};
+  std::vector<uint32_t> indices;
+  std::vector<RoundPrimitive> round;
+  uint32_t count{0};
+  uint32_t shape{SHAPE_TRIANGLES};
+  bool quads{false};
+};
+
+static bool geometryData(
+    const Geometry *geometry, const Material *material, GeometryData &d)
+{
+  if (auto *tri = dynamic_cast<const TriangleGeometry *>(geometry)) {
+    d.positions = tri->vertexPositions();
+    d.positionBytes = uint64_t(tri->numVertices()) * 3 * sizeof(float);
+    d.normals = tri->vertexNormals();
+    d.colors = surfaceColors(*tri, material, d.perPrimitive);
+    d.indices = tri->triangleIndices();
+    d.count = tri->numTriangles();
+    d.quads = tri->quads();
+  } else if (auto *round = dynamic_cast<const RoundGeometry *>(geometry)) {
+    d.round = round->primitives();
+    d.positions = d.round.data();
+    d.positionBytes = d.round.size() * sizeof(RoundPrimitive);
+    d.colors = roundColors(*round, material);
+    d.indices = round->caps();
+    d.count = uint32_t(d.round.size());
+    d.shape = round->shape();
+  }
+  return d.count > 0;
+}
+
 static mat4 projectionOf(const Camera &camera, float aspect)
 {
   return camera.projectionMatrix(
@@ -887,37 +948,35 @@ void Frame::render()
           const mat4 modelView = linalg::mul(view, model);
           const mat4 normalMatrix =
               linalg::transpose(linalg::inverse(modelView));
+          const mat4 clipToModel = linalg::inverse(mvp);
 
           for (auto *surf : inst->group()->surfaces()) {
             if (!surf || !surf->isValid()) continue;
-            auto *geom = dynamic_cast<const TriangleGeometry *>(surf->geometry());
-            if (!geom || !geom->isValid()) continue;
-
-            uint32_t numVerts = geom->numVertices();
-            uint32_t numTris  = geom->numTriangles();
-            const float    *pos  = geom->vertexPositions();
-            const float    *norm = geom->vertexNormals();
             const auto *material = surf->material();
-            bool perPrimitive = false;
-            std::vector<float4> colors = surfaceColors(*geom, material, perPrimitive);
-            const float    *col  = colors.empty() ? nullptr : &colors[0].x;
+            GeometryData data;
+            if (!geometryData(surf->geometry(), material, data)) continue;
+
+            const uint32_t count = data.count;
+            const float *norm = data.normals;
+            const bool perPrimitive = data.perPrimitive;
+            const float *col = data.colors.empty() ? nullptr : &data.colors[0].x;
             const ImageSampler *image = material
                 ? dynamic_cast<const ImageSampler *>(material->colorSampler())
                 : nullptr;
             std::vector<float4> texels = image ? image->texels()
                                                : std::vector<float4>(1, float4(1.f, 1.f, 1.f, 1.f));
 
-            std::vector<uint32_t> indexData = geom->triangleIndices();
+            const std::vector<uint32_t> &indexData = data.indices;
 
             float dummyNorm[3] = {0.f, 1.f, 0.f};
             float dummyCol[4]  = {1.f, 1.f, 1.f, 1.f};
 
-            uint64_t posSize  = numVerts * 3 * sizeof(float);
-            uint64_t normSize = norm ? numVerts * 3 * sizeof(float) : sizeof(dummyNorm);
-            uint64_t colSize  = col  ? colors.size() * sizeof(float4) : sizeof(dummyCol);
+            uint64_t posSize  = data.positionBytes;
+            uint64_t normSize = norm ? data.positionBytes : sizeof(dummyNorm);
+            uint64_t colSize  = col  ? data.colors.size() * sizeof(float4) : sizeof(dummyCol);
             uint64_t idxSize  = indexData.size() * sizeof(uint32_t);
 
-            WGPUBuffer posBuf  = uploadStorage(device, queue, pos, posSize, "pos");
+            WGPUBuffer posBuf  = uploadStorage(device, queue, data.positions, posSize, "pos");
             WGPUBuffer normBuf = uploadStorage(device, queue, norm ? norm : dummyNorm, normSize, "norm");
             WGPUBuffer colBuf  = uploadStorage(device, queue, col  ? col  : dummyCol,  colSize,  "col");
             WGPUBuffer idxBuf  = uploadStorage(device, queue, indexData.data(), idxSize, "idx");
@@ -933,11 +992,12 @@ void Frame::render()
                 float modelView[16];
                 float normalMatrix[16];
                 float projection[16];
+                float clipToModel[16];
                 float baseColor[4];
                 float emissive[4];
                 float metallicRoughness[4];
-                float ambientRadiance; uint32_t numLights, parallel, pad0;
-                uint32_t width, height, numTriangles, hasNormals;
+                float ambientRadiance; uint32_t numLights, parallel, shape;
+                uint32_t width, height, numPrimitives, hasNormals;
                 uint32_t hasColors; uint32_t alphaMode; float alphaCutoff; uint32_t quads;
                 ImageUniforms image;
               } pu;
@@ -946,6 +1006,7 @@ void Frame::render()
               copyMatrix(pu.modelView, modelView);
               copyMatrix(pu.normalMatrix, normalMatrix);
               copyMatrix(pu.projection, proj);
+              copyMatrix(pu.clipToModel, clipToModel);
               float4 bc = pbrMat->baseColor();
               pu.baseColor[0]=bc.x; pu.baseColor[1]=bc.y; pu.baseColor[2]=bc.z; pu.baseColor[3]=bc.w;
               float3 em = pbrMat->emissive();
@@ -955,13 +1016,13 @@ void Frame::render()
               pu.metallicRoughness[1]=pbrMat->roughness();
               pu.metallicRoughness[2]=pu.metallicRoughness[3]=0.f;
               pu.ambientRadiance=ambientRad;
-              pu.numLights=numLights; pu.parallel=parallel; pu.pad0=0;
+              pu.numLights=numLights; pu.parallel=parallel; pu.shape=data.shape;
               pu.width=m_size.x; pu.height=m_size.y;
-              pu.numTriangles=numTris;
+              pu.numPrimitives=count;
               pu.hasNormals=norm?1:0; pu.hasColors=col?(perPrimitive?2:1):0;
               pu.alphaMode   = static_cast<uint32_t>(pbrMat->alphaMode());
               pu.alphaCutoff = pbrMat->alphaCutoff();
-              pu.quads       = geom->quads() ? 1 : 0;
+              pu.quads       = data.quads ? 1 : 0;
               pu.image       = imageUniforms(image);
 
               WGPUBuffer ub = uploadUniform(device, queue, &pu, sizeof(pu));
@@ -993,7 +1054,7 @@ void Frame::render()
                 for (const auto &group : slangGroups.groups)
                   wgpuComputePassEncoderSetBindGroup(dpass, group.first, group.second, 0, nullptr);
                 wgpuComputePassEncoderDispatchWorkgroups(
-                    dpass, (numTris + 255) / 256, 1, 1);
+                    dpass, (count + 255) / 256, 1, 1);
                 wgpuComputePassEncoderEnd(dpass);
                 wgpuComputePassEncoderRelease(dpass);
               }
@@ -1004,7 +1065,7 @@ void Frame::render()
               for (const auto &group : slangGroups.groups)
                 wgpuComputePassEncoderSetBindGroup(pass, group.first, group.second, 0, nullptr);
               wgpuComputePassEncoderDispatchWorkgroups(
-                  pass, (numTris + 255) / 256, 1, 1);
+                  pass, (count + 255) / 256, 1, 1);
               wgpuComputePassEncoderEnd(pass);
               wgpuComputePassEncoderRelease(pass);
               wgpuBindGroupRelease(bg);
@@ -1023,9 +1084,10 @@ void Frame::render()
                 float modelView[16];
                 float normalMatrix[16];
                 float projection[16];
+                float clipToModel[16];
                 float materialColor[4];
-                float ambientRadiance; uint32_t numLights, parallel, pad0;
-                uint32_t width, height, numTriangles, hasNormals;
+                float ambientRadiance; uint32_t numLights, parallel, shape;
+                uint32_t width, height, numPrimitives, hasNormals;
                 uint32_t hasColors, alphaMode; float alphaCutoff; uint32_t quads;
                 ImageUniforms image;
               } ru;
@@ -1034,16 +1096,17 @@ void Frame::render()
               copyMatrix(ru.modelView, modelView);
               copyMatrix(ru.normalMatrix, normalMatrix);
               copyMatrix(ru.projection, proj);
+              copyMatrix(ru.clipToModel, clipToModel);
               ru.materialColor[0]=matColor.x; ru.materialColor[1]=matColor.y;
               ru.materialColor[2]=matColor.z; ru.materialColor[3]=matColor.w;
               ru.ambientRadiance=ambientRad;
-              ru.numLights=numLights; ru.parallel=parallel; ru.pad0=0;
+              ru.numLights=numLights; ru.parallel=parallel; ru.shape=data.shape;
               ru.width=m_size.x; ru.height=m_size.y;
-              ru.numTriangles=numTris;
+              ru.numPrimitives=count;
               ru.hasNormals=norm?1:0; ru.hasColors=col?(perPrimitive?2:1):0;
               ru.alphaMode = matteMat ? static_cast<uint32_t>(matteMat->alphaMode()) : 0;
               ru.alphaCutoff = matteMat ? matteMat->alphaCutoff() : 0.5f;
-              ru.quads = geom->quads() ? 1 : 0;
+              ru.quads = data.quads ? 1 : 0;
               ru.image = imageUniforms(image);
 
               WGPUBuffer ub = uploadUniform(device, queue, &ru, sizeof(ru));
@@ -1075,7 +1138,7 @@ void Frame::render()
                 for (const auto &group : slangGroups.groups)
                   wgpuComputePassEncoderSetBindGroup(dpass, group.first, group.second, 0, nullptr);
                 wgpuComputePassEncoderDispatchWorkgroups(
-                    dpass, (numTris + 255) / 256, 1, 1);
+                    dpass, (count + 255) / 256, 1, 1);
                 wgpuComputePassEncoderEnd(dpass);
                 wgpuComputePassEncoderRelease(dpass);
               }
@@ -1086,7 +1149,7 @@ void Frame::render()
               for (const auto &group : slangGroups.groups)
                 wgpuComputePassEncoderSetBindGroup(pass, group.first, group.second, 0, nullptr);
               wgpuComputePassEncoderDispatchWorkgroups(
-                  pass, (numTris + 255) / 256, 1, 1);
+                  pass, (count + 255) / 256, 1, 1);
               wgpuComputePassEncoderEnd(pass);
               wgpuComputePassEncoderRelease(pass);
               wgpuBindGroupRelease(bg);
