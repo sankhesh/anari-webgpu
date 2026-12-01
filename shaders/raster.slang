@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import anari_raster_common;
+import slangkit_core;
 import slangkit_surface;
 
 type_param M : IMaterial;
@@ -11,18 +12,39 @@ type_param O : ISurfaceOutput;
 type_param V : IVertexModifier;
 type_param H : IShaderHooks;
 typealias Default_IMaterial       = HostDrivenMaterial;
-typealias Default_ILightingModel  = LambertLighting;
+typealias Default_ILightingModel  = PhysicalLambertLighting;
 typealias Default_INormalModifier = GeometricNormal;
 typealias Default_ISurfaceOutput  = StandardOutput;
 typealias Default_IVertexModifier = IdentityVertex;
 typealias Default_IShaderHooks    = DefaultHooks;
 
+struct PhysicalLambertLighting : ILightingModel
+{
+    float3 direct(MaterialSample m, SurfaceSample s, LightSample light)
+    {
+        return LambertLighting().direct(m, s, light) / PI;
+    }
+    float3 ambient(MaterialSample m, SurfaceSample s, float3 ambientRadiance)
+    {
+        return LambertLighting().ambient(m, s, ambientRadiance);
+    }
+    float3 resolve(float3 radiance, MaterialSample m)
+    {
+        return LambertLighting().resolve(radiance, m);
+    }
+};
+
 struct RasterUniforms
 {
     float4x4 mvp;
+    float4x4 modelView;
+    float4x4 normalMatrix;
+    float4x4 projection;
     float4   materialColor;
-    float3   lightDir;
     float    ambientRadiance;
+    uint     numLights;
+    uint     parallel;
+    uint     _pad0;
     uint     width;
     uint     height;
     uint     numTriangles;
@@ -42,6 +64,7 @@ struct RasterUniforms
 [vk::binding(5, 0)] StructuredBuffer<float>          colors;
 [vk::binding(6, 0)] StructuredBuffer<uint>           indices;
 [vk::binding(7, 0)] StructuredBuffer<float4>         texels;
+[vk::binding(8, 0)] ConstantBuffer<SceneLights>      sceneLights;
 ParameterBlock<Shading<M, L, N, O, V>>               shading;
 ParameterBlock<HookBlock<H>>                         hookBlock;
 
@@ -144,16 +167,18 @@ struct RasterSource : ISurfaceSource
     SurfaceSample sample(FragmentContext f)
     {
         SurfaceSample s = surfaceSample(f);
-        s.viewDir = float3(0.f, 0.f, 1.f);
-        s.camera.shadingToClip = params.mvp;
+        s.position = mul(params.modelView, float4(f.positionVC.xyz, 1.f)).xyz;
+        s.normal   = normalize(mul(params.normalMatrix, float4(f.normalVC, 0.f)).xyz);
+        s.viewDir  = params.parallel != 0u ? float3(0.f, 0.f, 1.f) : normalize(-s.position);
+        s.camera.shadingToClip = params.projection;
+        s.camera.parallel      = params.parallel != 0u;
         return s;
     }
-    uint lightCount(SurfaceSample s) { return 1u; }
+    uint lightCount(SurfaceSample s) { return params.numLights; }
     LightSample light(uint i, SurfaceSample s)
     {
         LightSample light = LightSample();
-        light.direction = normalize(-params.lightDir);
-        light.radiance  = float3(1.f);
+        light.radiance = lightRadiance(sceneLights.lights[i], s.position, light.direction);
         return light;
     }
     float3 ambientRadiance(SurfaceSample s) { return float3(params.ambientRadiance); }

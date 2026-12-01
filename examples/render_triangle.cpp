@@ -16,6 +16,7 @@
 //   an external WebGPU renderer can share GPU resources with ANARI.
 
 #include <anari/anari.h>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -156,7 +157,7 @@ int main(int argc, const char *argv[]) {
   ANARILight light = anariNewLight(device, "directional");
   float lightDir[] = {0.0f, -1.0f, -1.0f};
   float lightColor[] = {1.0f, 1.0f, 1.0f};
-  float irradiance = 1.0f;
+  float irradiance = float(M_PI);
   anariSetParameter(device, light, "direction", ANARI_FLOAT32_VEC3, lightDir);
   anariSetParameter(device, light, "color", ANARI_FLOAT32_VEC3, lightColor);
   anariSetParameter(device, light, "irradiance", ANARI_FLOAT32, &irradiance);

@@ -19,7 +19,7 @@ rasterizer so that scenes can still be rendered without a GPU.
 | Geometry       | `triangle`, `quad`                                        |
 | Material       | `matte`, `physicallyBased`                                |
 | Sampler        | `image1D`, `image2D`, `image3D`, `primitive`, `transform` |
-| Light          | `directional`                                             |
+| Light          | `directional`, `point`, `spot`                            |
 | Spatial field  | `structuredRegular`                                       |
 | Volume         | `transferFunction1D`                                      |
 | Renderer       | `default`                                                 |
@@ -226,7 +226,7 @@ WebGPULibrary          (anari::LibraryImpl)
      ├─ Geometry        (Object)  ← triangle and quad mesh vertex data
      ├─ Material        (Object)  ← matte diffuse
      ├─ Camera          (Object)  ← perspective, orthographic
-     ├─ Light           (Object)  ← directional
+     ├─ Light           (Object)  ← directional, point, spot
      ├─ Renderer        (Object)  ← background color, ambient
      └─ Array1D/2D/3D  (helium arrays)
 ```
@@ -242,8 +242,9 @@ When `renderFrame()` is called, the `Frame` object:
 The GPU path creates a single render pipeline with WGSL shaders that support:
 
 - Per-vertex positions, normals, and colors (interleaved vertex buffer)
-- A uniform buffer carrying the MVP matrix, material color, light direction,
-  and ambient radiance
+- A uniform buffer carrying the transforms, material color and ambient
+  radiance, and one with up to 32 directional, point and spot lights in view
+  space
 - Depth testing (`Depth24Plus`, less-than compare)
 - Readback via `CopyTextureToBuffer` + `MapAsync`
 
@@ -291,7 +292,10 @@ anariCommitParameters(device, mat);
 ```
 
 Parameters must be plain data (scalars, vectors, `FLOAT32_MAT2/3/4`,
-column-major); fields without a value are zero. An override that fails to
+column-major); fields without a value are zero. `SurfaceSample` is in view
+space, and `LightSample.radiance` is the irradiance the light delivers at
+normal incidence (W/m²), so a Lambertian model divides it by π, as the default
+matte lighting does. An override that fails to
 compile is reported once and the default shading is used. Overrides need
 runtime Slang and the GPU path; software rendering ignores them (with a
 warning).

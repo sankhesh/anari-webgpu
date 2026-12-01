@@ -159,7 +159,7 @@ int main() {
   ANARILight light = anariNewLight(device, "directional");
   float lightDir[] = {-0.3f, -0.7f, -0.6f};
   float lightColor[] = {1.0f, 0.98f, 0.95f};
-  float irradiance = 2.0f;
+  float irradiance = float(M_PI);
   anariSetParameter(device, light, "direction", ANARI_FLOAT32_VEC3, lightDir);
   anariSetParameter(device, light, "color", ANARI_FLOAT32_VEC3, lightColor);
   anariSetParameter(device, light, "irradiance", ANARI_FLOAT32, &irradiance);

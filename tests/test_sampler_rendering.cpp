@@ -3,6 +3,7 @@
 #include <anari/anari.h>
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
@@ -50,8 +51,9 @@ static Image render(ANARIDevice d, ANARIGeometry geom, ANARISampler sampler) {
   anariSetParameter(d, surf, "material", ANARI_MATERIAL, &mat);
   anariCommitParameters(d, surf);
   ANARILight light = anariNewLight(d, "directional");
-  float lightDir[] = {0, 0, -1};
+  float lightDir[] = {0, 0, -1}, irradiance = float(M_PI);
   anariSetParameter(d, light, "direction", ANARI_FLOAT32_VEC3, lightDir);
+  anariSetParameter(d, light, "irradiance", ANARI_FLOAT32, &irradiance);
   anariCommitParameters(d, light);
   ANARIWorld world = anariNewWorld(d);
   ANARIArray1D surfArr = anariNewArray1D(d, &surf, 0, 0, ANARI_SURFACE, 1);

@@ -33,13 +33,16 @@ struct LinearCookTorranceLighting : ILightingModel
 struct PBRUniforms
 {
     float4x4 mvp;
+    float4x4 modelView;
+    float4x4 normalMatrix;
+    float4x4 projection;
     float4   baseColor;
     float4   emissive;
     float4   metallicRoughness;
-    float3   lightDir;
     float    ambientRadiance;
-    float3   lightColor;
-    float    lightIrradiance;
+    uint     numLights;
+    uint     parallel;
+    uint     _pad0;
     uint     width;
     uint     height;
     uint     numTriangles;
@@ -59,6 +62,7 @@ struct PBRUniforms
 [vk::binding(5, 0)] StructuredBuffer<float>        colors;
 [vk::binding(6, 0)] StructuredBuffer<uint>         indices;
 [vk::binding(7, 0)] StructuredBuffer<float4>       texels;
+[vk::binding(8, 0)] ConstantBuffer<SceneLights>    sceneLights;
 ParameterBlock<Shading<M, L, N, O, V>>             shading;
 ParameterBlock<HookBlock<H>>                       hookBlock;
 
@@ -160,20 +164,21 @@ struct PBRSource : ISurfaceSource
     SurfaceSample sample(FragmentContext f)
     {
         SurfaceSample s = surfaceSample(f);
-        float3 ndcC = r.t.ndc0*w.x + r.t.ndc1*w.y + r.t.ndc2*w.z;
-        s.viewDir   = normalize(float3(-ndcC.x, -ndcC.y, 1.f));
-        s.camera.shadingToClip = params.mvp;
+        s.position = mul(params.modelView, float4(f.positionVC.xyz, 1.f)).xyz;
+        s.normal   = normalize(mul(params.normalMatrix, float4(f.normalVC, 0.f)).xyz);
+        s.viewDir  = params.parallel != 0u ? float3(0.f, 0.f, 1.f) : normalize(-s.position);
+        s.camera.shadingToClip = params.projection;
+        s.camera.parallel      = params.parallel != 0u;
         s.host.metallic  = params.metallicRoughness.x;
         s.host.roughness = params.metallicRoughness.y;
         s.host.emissive  = params.emissive.xyz * params.emissive.w;
         return s;
     }
-    uint lightCount(SurfaceSample s) { return 1u; }
+    uint lightCount(SurfaceSample s) { return params.numLights; }
     LightSample light(uint i, SurfaceSample s)
     {
         LightSample light = LightSample();
-        light.direction = normalize(-params.lightDir);
-        light.radiance  = params.lightIrradiance * params.lightColor;
+        light.radiance = lightRadiance(sceneLights.lights[i], s.position, light.direction);
         return light;
     }
     float3 ambientRadiance(SurfaceSample s) { return float3(params.ambientRadiance); }

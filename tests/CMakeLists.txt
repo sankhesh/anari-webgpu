@@ -16,6 +16,7 @@ set(TEST_SOURCES
   test_pbr_rendering.cpp
   test_quad_rendering.cpp
   test_sampler_rendering.cpp
+  test_light_rendering.cpp
 )
 
 foreach(test_src ${TEST_SOURCES})

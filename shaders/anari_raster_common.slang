@@ -151,3 +151,39 @@ public float4 sampleImage<T : ITexels>(T texels, ImageParams p, float4 attribute
     }
     return mul(p.outTransform, v) + p.outOffset;
 }
+
+public static const uint kMaxLights = 32u;
+
+public struct SceneLight
+{
+    public float3 position;
+    public uint   type;
+    public float3 direction;
+    public float  coneAngle;
+    public float3 emission;
+    public float  coneSoftAngle;
+};
+
+public struct SceneLights
+{
+    public SceneLight lights[kMaxLights];
+};
+
+public float3 lightRadiance(SceneLight l, float3 position, out float3 L)
+{
+    if (l.type == 0u) {
+        L = -l.direction;
+        return l.emission;
+    }
+    float3 toLight = l.position - position;
+    float  d2      = max(dot(toLight, toLight), 1e-8f);
+    L = toLight * rsqrt(d2);
+    float weight = 1.f;
+    if (l.type == 2u) {
+        float theta = acos(clamp(dot(-L, l.direction), -1.f, 1.f));
+        weight = l.coneAngle > l.coneSoftAngle
+            ? 1.f - smoothstep(l.coneSoftAngle, l.coneAngle, theta)
+            : (theta <= l.coneAngle ? 1.f : 0.f);
+    }
+    return l.emission * (weight / d2);
+}

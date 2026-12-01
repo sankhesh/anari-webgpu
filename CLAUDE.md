@@ -56,7 +56,7 @@ Every ANARI scene object inherits from `Object` (which inherits `helium::BaseObj
 - `camera/` — `Camera`, `PerspectiveCamera`
 - `frame/` — `Frame` — orchestrates rendering (see below)
 - `geometry/` — `Geometry`, `TriangleGeometry`
-- `light/` — `Light`, `DirectionalLight`
+- `light/` — `Light`, `DirectionalLight`, `PointLight`, `SpotLight`
 - `material/` — `Material`, `MatteMaterial`
 - `renderer/` — `Renderer` (background color, ambient radiance)
 - `surface/` — `Surface` (geometry + material pair)

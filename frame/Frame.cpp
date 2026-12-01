@@ -290,11 +290,12 @@ void Frame::initComputeResources()
       return;
     }
 
-    WGPUBindGroupLayoutEntry entries[8] = {
+    WGPUBindGroupLayoutEntry entries[9] = {
         storageEntry(0, false), storageEntry(1, false), uniformEntry(2),
         storageEntry(3, true), storageEntry(4, true),
-        storageEntry(5, true), storageEntry(6, true), storageEntry(7, true)};
-    m_rasterBGL = makeBGL(device, entries, 8);
+        storageEntry(5, true), storageEntry(6, true), storageEntry(7, true),
+        uniformEntry(8)};
+    m_rasterBGL = makeBGL(device, entries, 9);
     m_rasterPipeline = makePipeline(device, m_rasterShader, m_rasterBGL,
         "anari_raster_pipeline", "main");
     m_rasterDepthPipeline = makePipeline(device, m_rasterShader, m_rasterBGL,
@@ -309,11 +310,12 @@ void Frame::initComputeResources()
       return;
     }
 
-    WGPUBindGroupLayoutEntry entries[8] = {
+    WGPUBindGroupLayoutEntry entries[9] = {
         storageEntry(0, false), storageEntry(1, false), uniformEntry(2),
         storageEntry(3, true), storageEntry(4, true),
-        storageEntry(5, true), storageEntry(6, true), storageEntry(7, true)};
-    m_pbrBGL = makeBGL(device, entries, 8);
+        storageEntry(5, true), storageEntry(6, true), storageEntry(7, true),
+        uniformEntry(8)};
+    m_pbrBGL = makeBGL(device, entries, 9);
     m_pbrPipeline = makePipeline(device, m_pbrShader, m_pbrBGL,
         "anari_pbr_pipeline", "pbr_main");
     m_pbrDepthPipeline = makePipeline(device, m_pbrShader, m_pbrBGL,
@@ -751,6 +753,33 @@ static mat4 projectionOf(const Camera &camera, float aspect)
       aspect, camera.orthographic() ? 0.f : kNear, kFar);
 }
 
+static constexpr size_t kMaxLights = 32;
+static_assert(sizeof(LightRecord) == 48, "LightRecord must match SceneLight");
+
+static std::vector<LightRecord> sceneLights(const World &world, const mat4 &view)
+{
+  std::vector<LightRecord> lights;
+  for (auto *inst : world.instances()) {
+    if (!inst || !inst->group())
+      continue;
+    const mat4 xfm = linalg::mul(view, inst->xfm());
+    for (auto *object : inst->group()->lights()) {
+      auto *light = dynamic_cast<const Light *>(
+          static_cast<const helium::BaseObject *>(object));
+      LightRecord r;
+      if (light && light->isValid() && light->record(r))
+        lights.push_back(transformLight(r, xfm));
+    }
+  }
+  if (lights.empty()) {
+    LightRecord r;
+    r.direction = linalg::normalize(float3(0.f, -1.f, -1.f));
+    r.emission = float3(float(M_PI));
+    lights.push_back(transformLight(r, view));
+  }
+  return lights;
+}
+
 // ---------------------------------------------------------------------------
 
 void Frame::renderFrame()
@@ -834,28 +863,30 @@ void Frame::render()
       {
         const Camera &cam = *m_camera;
         float aspect = float(m_size.x) / float(m_size.y);
-        mat4 vp = linalg::mul(projectionOf(cam, aspect), cam.viewMatrix());
+        const mat4 view = cam.viewMatrix();
+        const mat4 proj = projectionOf(cam, aspect);
+        mat4 vp = linalg::mul(proj, view);
+        const uint32_t parallel = cam.orthographic() ? 1 : 0;
 
-        float3 lightDir{0.f, -1.f, -1.f};
-        float3 lightColor{1.f, 1.f, 1.f};
-        float  lightIrr = 1.f;
         float  ambientRad = m_renderer ? m_renderer->ambientRadiance() : 0.3f;
-        for (auto *inst : m_world->instances()) {
-          if (!inst || !inst->group()) continue;
-          for (auto *light : inst->group()->lights()) {
-            auto *dl = dynamic_cast<DirectionalLight *>(light);
-            if (dl) {
-              lightDir   = dl->direction();
-              lightColor = dl->color();
-              lightIrr   = dl->irradiance();
-            }
-          }
-        }
+        std::vector<LightRecord> lights = sceneLights(*m_world, view);
+        if (lights.size() > kMaxLights)
+          reportOnce(ANARI_SEVERITY_WARNING,
+              "more than 32 lights; the rest are ignored");
+        const uint32_t numLights =
+            uint32_t(std::min(lights.size(), kMaxLights));
+        lights.resize(kMaxLights);
+        const uint64_t lightSize = kMaxLights * sizeof(LightRecord);
+        WGPUBuffer lightBuf =
+            uploadUniform(device, queue, lights.data(), lightSize);
 
         for (auto *inst : m_world->instances()) {
           if (!inst || !inst->group()) continue;
           mat4 model = inst->xfm();
           mat4 mvp   = linalg::mul(vp, model);
+          const mat4 modelView = linalg::mul(view, model);
+          const mat4 normalMatrix =
+              linalg::transpose(linalg::inverse(modelView));
 
           for (auto *surf : inst->group()->surfaces()) {
             if (!surf || !surf->isValid()) continue;
@@ -899,17 +930,22 @@ void Frame::render()
             if (pbrMat) {
               struct PBRUniforms {
                 float mvp[16];
+                float modelView[16];
+                float normalMatrix[16];
+                float projection[16];
                 float baseColor[4];
                 float emissive[4];
                 float metallicRoughness[4];
-                float lightDir[3]; float ambientRadiance;
-                float lightColor[3]; float lightIrradiance;
+                float ambientRadiance; uint32_t numLights, parallel, pad0;
                 uint32_t width, height, numTriangles, hasNormals;
                 uint32_t hasColors; uint32_t alphaMode; float alphaCutoff; uint32_t quads;
                 ImageUniforms image;
               } pu;
 
-              for (int c=0;c<4;c++) for (int r=0;r<4;r++) pu.mvp[c*4+r]=mvp[c][r];
+              copyMatrix(pu.mvp, mvp);
+              copyMatrix(pu.modelView, modelView);
+              copyMatrix(pu.normalMatrix, normalMatrix);
+              copyMatrix(pu.projection, proj);
               float4 bc = pbrMat->baseColor();
               pu.baseColor[0]=bc.x; pu.baseColor[1]=bc.y; pu.baseColor[2]=bc.z; pu.baseColor[3]=bc.w;
               float3 em = pbrMat->emissive();
@@ -918,10 +954,8 @@ void Frame::render()
               pu.metallicRoughness[0]=pbrMat->metallic();
               pu.metallicRoughness[1]=pbrMat->roughness();
               pu.metallicRoughness[2]=pu.metallicRoughness[3]=0.f;
-              pu.lightDir[0]=lightDir.x; pu.lightDir[1]=lightDir.y; pu.lightDir[2]=lightDir.z;
               pu.ambientRadiance=ambientRad;
-              pu.lightColor[0]=lightColor.x; pu.lightColor[1]=lightColor.y; pu.lightColor[2]=lightColor.z;
-              pu.lightIrradiance=lightIrr;
+              pu.numLights=numLights; pu.parallel=parallel; pu.pad0=0;
               pu.width=m_size.x; pu.height=m_size.y;
               pu.numTriangles=numTris;
               pu.hasNormals=norm?1:0; pu.hasColors=col?(perPrimitive?2:1):0;
@@ -935,7 +969,8 @@ void Frame::render()
               WGPUBindGroup bg = makeBindGroup(device, m_pbrBGL,
                   {{m_colorStorageBuf, numPixels*16ULL}, {m_depthStorageBuf, numPixels*4ULL},
                    {ub, sizeof(pu)}, {posBuf, posSize}, {normBuf, normSize},
-                   {colBuf, colSize}, {idxBuf, idxSize}, {texBuf, texSize}});
+                   {colBuf, colSize}, {idxBuf, idxSize}, {texBuf, texSize},
+                   {lightBuf, lightSize}});
 
               const SlangPipelines *sp = pbrMat->slangOverride().active()
                   ? slangPipelines(device, "pbr", m_pbrBGL, "pbr_main", "pbr_depth_main", pbrMat->slangOverride())
@@ -985,18 +1020,24 @@ void Frame::render()
 
               struct RasterUniforms {
                 float mvp[16];
+                float modelView[16];
+                float normalMatrix[16];
+                float projection[16];
                 float materialColor[4];
-                float lightDir[3]; float ambientRadiance;
+                float ambientRadiance; uint32_t numLights, parallel, pad0;
                 uint32_t width, height, numTriangles, hasNormals;
                 uint32_t hasColors, alphaMode; float alphaCutoff; uint32_t quads;
                 ImageUniforms image;
               } ru;
 
-              for (int c=0;c<4;c++) for (int r=0;r<4;r++) ru.mvp[c*4+r]=mvp[c][r];
+              copyMatrix(ru.mvp, mvp);
+              copyMatrix(ru.modelView, modelView);
+              copyMatrix(ru.normalMatrix, normalMatrix);
+              copyMatrix(ru.projection, proj);
               ru.materialColor[0]=matColor.x; ru.materialColor[1]=matColor.y;
               ru.materialColor[2]=matColor.z; ru.materialColor[3]=matColor.w;
-              ru.lightDir[0]=lightDir.x; ru.lightDir[1]=lightDir.y; ru.lightDir[2]=lightDir.z;
               ru.ambientRadiance=ambientRad;
+              ru.numLights=numLights; ru.parallel=parallel; ru.pad0=0;
               ru.width=m_size.x; ru.height=m_size.y;
               ru.numTriangles=numTris;
               ru.hasNormals=norm?1:0; ru.hasColors=col?(perPrimitive?2:1):0;
@@ -1010,7 +1051,8 @@ void Frame::render()
               WGPUBindGroup bg = makeBindGroup(device, m_rasterBGL,
                   {{m_colorStorageBuf, numPixels*16ULL}, {m_depthStorageBuf, numPixels*4ULL},
                    {ub, sizeof(ru)}, {posBuf, posSize}, {normBuf, normSize},
-                   {colBuf, colSize}, {idxBuf, idxSize}, {texBuf, texSize}});
+                   {colBuf, colSize}, {idxBuf, idxSize}, {texBuf, texSize},
+                   {lightBuf, lightSize}});
 
               const SlangPipelines *sp = matteMat && matteMat->slangOverride().active()
                   ? slangPipelines(device, "raster", m_rasterBGL, "main", "depth_main", matteMat->slangOverride())
@@ -1062,6 +1104,7 @@ void Frame::render()
             wgpuBufferRelease(texBuf);
           }
         }
+        wgpuBufferRelease(lightBuf);
       }
 
       const Camera &volCam = *m_camera;
@@ -1296,24 +1339,11 @@ void Frame::softwareRasterize()
     return;
 
   float aspect = float(m_size.x) / float(m_size.y);
-  mat4 vp = linalg::mul(projectionOf(*m_camera, aspect), m_camera->viewMatrix());
-
-  float3 lightDir = linalg::normalize(float3(0.f,-1.f,-1.f));
-  float3 lightColor{1.f,1.f,1.f};
-  float lightIrr = 1.f;
+  const mat4 view = m_camera->viewMatrix();
+  mat4 vp = linalg::mul(projectionOf(*m_camera, aspect), view);
+  const bool parallel = m_camera->orthographic();
+  const std::vector<LightRecord> lights = sceneLights(*m_world, view);
   float ambientRad = m_renderer ? m_renderer->ambientRadiance() : 0.3f;
-
-  for (auto *inst : m_world->instances()) {
-    if (!inst || !inst->group()) continue;
-    for (auto *light : inst->group()->lights()) {
-      auto *dl = dynamic_cast<DirectionalLight *>(light);
-      if (dl) {
-        lightDir   = linalg::normalize(dl->direction());
-        lightColor = dl->color();
-        lightIrr   = dl->irradiance();
-      }
-    }
-  }
 
   std::fill(m_zBuffer.begin(), m_zBuffer.end(),
       std::numeric_limits<float>::max());
@@ -1322,6 +1352,8 @@ void Frame::softwareRasterize()
     if (!inst || !inst->group()) continue;
     mat4 model = inst->xfm();
     mat4 mvp   = linalg::mul(vp, model);
+    const mat4 modelView = linalg::mul(view, model);
+    const mat4 normalMatrix = linalg::transpose(linalg::inverse(modelView));
 
     for (auto *surf : inst->group()->surfaces()) {
       if (!surf || !surf->isValid()) continue;
@@ -1367,6 +1399,17 @@ void Frame::softwareRasterize()
         } else {
           n0 = n1 = n2 = linalg::normalize(linalg::cross(p1-p0, p2-p0));
         }
+        auto toView = [&](float3 p) {
+          return linalg::mul(modelView, float4(p, 1.f)).xyz();
+        };
+        auto normalToView = [&](float3 n) {
+          return linalg::normalize(
+              linalg::mul(normalMatrix, float4(n, 0.f)).xyz());
+        };
+        const float3 v0 = toView(p0), v1 = toView(p1), v2 = toView(p2);
+        n0 = normalToView(n0);
+        n1 = normalToView(n1);
+        n2 = normalToView(n2);
 
         const float4 &t0 = texcoords[perPrimitiveUV ? t : i0];
         const float4 &t1 = texcoords[perPrimitiveUV ? t : i1];
@@ -1433,7 +1476,8 @@ void Frame::softwareRasterize()
             if (quads)
               uv += w1 * w2 * uvCorner;
             float3 N = linalg::normalize(n0*w0 + n1*w1 + n2*w2);
-            float3 L = linalg::normalize(-lightDir);
+            const float3 P = v0*w0 + v1*w1 + v2*w2;
+            const float3 V = parallel ? float3(0.f, 0.f, 1.f) : linalg::normalize(-P);
 
             float4 attr = c0*w0 + c1*w1 + c2*w2 + w1*w2*cCorner;
             if (image)
@@ -1448,50 +1492,33 @@ void Frame::softwareRasterize()
               float alpha = roughness * roughness;
 
               float3 baseRGB{bc.x, bc.y, bc.z};
-              float3 V = linalg::normalize(float3(-ndc0.x*w0-ndc1.x*w1-ndc2.x*w2,
-                                                  -ndc0.y*w0-ndc1.y*w1-ndc2.y*w2, 1.f));
-              float3 H = linalg::normalize(V + L);
-
-              float NdotL = std::max(linalg::dot(N,L), 0.f);
               float NdotV = std::max(linalg::dot(N,V), 0.0001f);
-              float NdotH = std::max(linalg::dot(N,H), 0.f);
-              float HdotV = std::max(linalg::dot(H,V), 0.f);
-
-              float a2 = alpha*alpha;
-              float denom = NdotH*NdotH*(a2-1.f)+1.f;
-              float D = a2 / (float(M_PI)*denom*denom + 0.0001f);
-
               auto gSGGX = [&](float NdotX) {
                 float r = roughness+1.f, k=(r*r)/8.f;
                 return NdotX / (NdotX*(1.f-k)+k+0.0001f);
               };
-              float G = gSGGX(NdotV)*gSGGX(NdotL);
+              const float3 F0 = linalg::lerp(float3(0.04f), baseRGB, metallic);
+              const float a2 = alpha*alpha;
 
-              auto lerp3 = [](float3 a,float3 b,float t){
-                return float3(a.x+(b.x-a.x)*t, a.y+(b.y-a.y)*t, a.z+(b.z-a.z)*t);
-              };
-              float3 F0 = lerp3(float3(0.04f,0.04f,0.04f), baseRGB, metallic);
-              float fc = 1.f - HdotV;
-              float fc5 = fc*fc*fc*fc*fc;
-              float3 F{F0.x+(1.f-F0.x)*fc5, F0.y+(1.f-F0.y)*fc5, F0.z+(1.f-F0.z)*fc5};
-
-              float3 spec{(D*G*F.x)/(4.f*NdotV*NdotL+0.0001f),
-                          (D*G*F.y)/(4.f*NdotV*NdotL+0.0001f),
-                          (D*G*F.z)/(4.f*NdotV*NdotL+0.0001f)};
-              float3 kD{(1.f-F.x)*(1.f-metallic),
-                        (1.f-F.y)*(1.f-metallic),
-                        (1.f-F.z)*(1.f-metallic)};
-              float3 diff{kD.x*baseRGB.x/float(M_PI),
-                          kD.y*baseRGB.y/float(M_PI),
-                          kD.z*baseRGB.z/float(M_PI)};
-
-              float3 irr{lightIrr*lightColor.x, lightIrr*lightColor.y, lightIrr*lightColor.z};
-              float3 Lo{(diff.x+spec.x)*irr.x*NdotL,
-                        (diff.y+spec.y)*irr.y*NdotL,
-                        (diff.z+spec.z)*irr.z*NdotL};
-              Lo = float3(Lo.x+ambientRad*baseRGB.x,
-                          Lo.y+ambientRad*baseRGB.y,
-                          Lo.z+ambientRad*baseRGB.z);
+              float3 Lo = ambientRad * baseRGB;
+              for (const LightRecord &light : lights) {
+                float3 L;
+                const float3 irr = evalLight(light, P, L);
+                float3 H = linalg::normalize(V + L);
+                float NdotL = std::max(linalg::dot(N,L), 0.f);
+                float NdotH = std::max(linalg::dot(N,H), 0.f);
+                float HdotV = std::max(linalg::dot(H,V), 0.f);
+                float denom = NdotH*NdotH*(a2-1.f)+1.f;
+                float D = a2 / (float(M_PI)*denom*denom + 0.0001f);
+                float G = gSGGX(NdotV)*gSGGX(NdotL);
+                float fc = 1.f - HdotV;
+                float fc5 = fc*fc*fc*fc*fc;
+                const float3 F = F0 + (float3(1.f) - F0) * fc5;
+                const float3 spec = D * G * F / (4.f*NdotV*NdotL+0.0001f);
+                const float3 kD = (float3(1.f) - F) * (1.f - metallic);
+                const float3 diff = kD * baseRGB / float(M_PI);
+                Lo += (diff + spec) * irr * NdotL;
+              }
 
               float3 em = pbrMat->evalEmissive(uv);
               fragColor = float4(Lo.x + em.x, Lo.y + em.y, Lo.z + em.z, bc.w);
@@ -1502,9 +1529,14 @@ void Frame::softwareRasterize()
 
             } else {
               float4 col4 = (matteMat ? matteMat->color() : float4(0.8f,0.8f,0.8f,1.f)) * attr;
-              float NdotL = std::max(linalg::dot(N,L), 0.f);
-              float lighting = std::min(NdotL*lightIrr + ambientRad, 1.f);
-              fragColor = float4(col4.x*lighting, col4.y*lighting, col4.z*lighting, col4.w);
+              float3 radiance(ambientRad);
+              for (const LightRecord &light : lights) {
+                float3 L;
+                const float3 irr = evalLight(light, P, L);
+                radiance += irr * std::max(linalg::dot(N,L), 0.f) / float(M_PI);
+              }
+              const float3 lit = linalg::min(radiance, float3(1.f)) * col4.xyz();
+              fragColor = float4(lit, col4.w);
 
               if (matteMat) {
                 float op = matteMat->evalOpacity(uv, col4.w);
