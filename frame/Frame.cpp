@@ -1355,26 +1355,20 @@ void Frame::softwareRasterize()
     const mat4 modelView = linalg::mul(view, model);
     const mat4 normalMatrix = linalg::transpose(linalg::inverse(modelView));
 
+    auto toView = [&](float3 p) {
+      return linalg::mul(modelView, float4(p, 1.f)).xyz();
+    };
+    auto normalToView = [&](float3 n) {
+      return linalg::normalize(
+          linalg::mul(normalMatrix, float4(n, 0.f)).xyz());
+    };
+
     for (auto *surf : inst->group()->surfaces()) {
       if (!surf || !surf->isValid()) continue;
-      auto *geom = dynamic_cast<const TriangleGeometry *>(surf->geometry());
-      if (!geom || !geom->isValid()) continue;
-
-      const float    *positions = geom->vertexPositions();
-      const float    *normals   = geom->vertexNormals();
       const auto *material = surf->material();
-      bool perPrimitive = false;
-      const std::vector<float4> colors =
-          surfaceColors(*geom, material, perPrimitive);
       const ImageSampler *image = material
           ? dynamic_cast<const ImageSampler *>(material->colorSampler())
           : nullptr;
-      bool perPrimitiveUV = false;
-      const std::vector<float4> texcoords = geom->attribute("attribute0", perPrimitiveUV);
-      const std::vector<uint32_t> indices = geom->triangleIndices();
-      const bool quads = geom->quads();
-      uint32_t numTris          = geom->numTriangles();
-
       auto *pbrMat  = dynamic_cast<const PhysicallyBasedMaterial *>(surf->material());
       auto *matteMat = dynamic_cast<const MatteMaterial *>(surf->material());
       if (surf->material() && surf->material()->slangOverride().active()) {
@@ -1382,6 +1376,97 @@ void Frame::softwareRasterize()
             "WEBGPU_MATERIAL_SLANG overrides need the GPU path; software "
             "rendering uses the default shading");
       }
+
+      auto depthTest = [&](int px, int py, float depth) {
+        const uint32_t idx = py * m_size.x + px;
+        if (depth >= m_zBuffer[idx])
+          return false;
+        m_zBuffer[idx] = depth;
+        if (!m_depthBuffer.empty())
+          m_depthBuffer[outputIndex(px, py)] = depth;
+        return true;
+      };
+
+      auto shadeFragment = [&](float3 N, float3 P, float4 attr, float2 uv,
+                               float4 &fragColor) {
+        const float3 V = parallel ? float3(0.f, 0.f, 1.f) : linalg::normalize(-P);
+        if (image)
+          attr = image->eval(attr);
+        if (pbrMat) {
+          float4 bc = pbrMat->baseColor() * attr;
+          float2 mr = pbrMat->evalMetallicRoughness(uv);
+          float metallic  = mr.x;
+          float roughness = mr.y;
+          float alpha = roughness * roughness;
+
+          float3 baseRGB{bc.x, bc.y, bc.z};
+          float NdotV = std::max(linalg::dot(N,V), 0.0001f);
+          auto gSGGX = [&](float NdotX) {
+            float r = roughness+1.f, k=(r*r)/8.f;
+            return NdotX / (NdotX*(1.f-k)+k+0.0001f);
+          };
+          const float3 F0 = linalg::lerp(float3(0.04f), baseRGB, metallic);
+          const float a2 = alpha*alpha;
+
+          float3 Lo = ambientRad * baseRGB;
+          for (const LightRecord &light : lights) {
+            float3 L;
+            const float3 irr = evalLight(light, P, L);
+            float3 H = linalg::normalize(V + L);
+            float NdotL = std::max(linalg::dot(N,L), 0.f);
+            float NdotH = std::max(linalg::dot(N,H), 0.f);
+            float HdotV = std::max(linalg::dot(H,V), 0.f);
+            float denom = NdotH*NdotH*(a2-1.f)+1.f;
+            float D = a2 / (float(M_PI)*denom*denom + 0.0001f);
+            float G = gSGGX(NdotV)*gSGGX(NdotL);
+            float fc = 1.f - HdotV;
+            float fc5 = fc*fc*fc*fc*fc;
+            const float3 F = F0 + (float3(1.f) - F0) * fc5;
+            const float3 spec = D * G * F / (4.f*NdotV*NdotL+0.0001f);
+            const float3 kD = (float3(1.f) - F) * (1.f - metallic);
+            const float3 diff = kD * baseRGB / float(M_PI);
+            Lo += (diff + spec) * irr * NdotL;
+          }
+
+          float3 em = pbrMat->evalEmissive(uv);
+          fragColor = float4(Lo.x + em.x, Lo.y + em.y, Lo.z + em.z, bc.w);
+
+          float op = pbrMat->evalOpacity(uv, bc.w);
+          if (op <= 0.f) return false;
+          fragColor.w = op;
+          return true;
+        }
+        float4 col4 = (matteMat ? matteMat->color() : float4(0.8f,0.8f,0.8f,1.f)) * attr;
+        float3 radiance(ambientRad);
+        for (const LightRecord &light : lights) {
+          float3 L;
+          const float3 irr = evalLight(light, P, L);
+          radiance += irr * std::max(linalg::dot(N,L), 0.f) / float(M_PI);
+        }
+        const float3 lit = linalg::min(radiance, float3(1.f)) * col4.xyz();
+        fragColor = float4(lit, col4.w);
+
+        if (matteMat) {
+          float op = matteMat->evalOpacity(uv, col4.w);
+          if (op<=0.f) return false;
+          fragColor.w = op;
+        }
+        return true;
+      };
+
+      auto *geom = dynamic_cast<const TriangleGeometry *>(surf->geometry());
+      if (!geom) continue;
+
+      const float    *positions = geom->vertexPositions();
+      const float    *normals   = geom->vertexNormals();
+      bool perPrimitive = false;
+      const std::vector<float4> colors =
+          surfaceColors(*geom, material, perPrimitive);
+      bool perPrimitiveUV = false;
+      const std::vector<float4> texcoords = geom->attribute("attribute0", perPrimitiveUV);
+      const std::vector<uint32_t> indices = geom->triangleIndices();
+      const bool quads = geom->quads();
+      uint32_t numTris          = geom->numTriangles();
 
       for (uint32_t t = 0; t < numTris; t++) {
         const uint32_t i0 = indices[t*3], i1 = indices[t*3+1], i2 = indices[t*3+2];
@@ -1399,13 +1484,6 @@ void Frame::softwareRasterize()
         } else {
           n0 = n1 = n2 = linalg::normalize(linalg::cross(p1-p0, p2-p0));
         }
-        auto toView = [&](float3 p) {
-          return linalg::mul(modelView, float4(p, 1.f)).xyz();
-        };
-        auto normalToView = [&](float3 n) {
-          return linalg::normalize(
-              linalg::mul(normalMatrix, float4(n, 0.f)).xyz());
-        };
         const float3 v0 = toView(p0), v1 = toView(p1), v2 = toView(p2);
         n0 = normalToView(n0);
         n1 = normalToView(n1);
@@ -1466,86 +1544,18 @@ void Frame::softwareRasterize()
             if (w0<0||w1<0||w2<0) continue;
 
             float depth = w0*scr0.z + w1*scr1.z + w2*scr2.z;
-            uint32_t idx = py*m_size.x + px;
-            if (depth >= m_zBuffer[idx]) continue;
-            m_zBuffer[idx] = depth;
-            if (!m_depthBuffer.empty())
-              m_depthBuffer[outputIndex(px, py)] = depth;
+            if (!depthTest(px, py, depth)) continue;
 
             float2 uv{uv0.x*w0+uv1.x*w1+uv2.x*w2, uv0.y*w0+uv1.y*w1+uv2.y*w2};
             if (quads)
               uv += w1 * w2 * uvCorner;
             float3 N = linalg::normalize(n0*w0 + n1*w1 + n2*w2);
             const float3 P = v0*w0 + v1*w1 + v2*w2;
-            const float3 V = parallel ? float3(0.f, 0.f, 1.f) : linalg::normalize(-P);
-
-            float4 attr = c0*w0 + c1*w1 + c2*w2 + w1*w2*cCorner;
-            if (image)
-              attr = image->eval(attr);
+            const float4 attr = c0*w0 + c1*w1 + c2*w2 + w1*w2*cCorner;
 
             float4 fragColor;
-            if (pbrMat) {
-              float4 bc = pbrMat->baseColor() * attr;
-              float2 mr = pbrMat->evalMetallicRoughness(uv);
-              float metallic  = mr.x;
-              float roughness = mr.y;
-              float alpha = roughness * roughness;
-
-              float3 baseRGB{bc.x, bc.y, bc.z};
-              float NdotV = std::max(linalg::dot(N,V), 0.0001f);
-              auto gSGGX = [&](float NdotX) {
-                float r = roughness+1.f, k=(r*r)/8.f;
-                return NdotX / (NdotX*(1.f-k)+k+0.0001f);
-              };
-              const float3 F0 = linalg::lerp(float3(0.04f), baseRGB, metallic);
-              const float a2 = alpha*alpha;
-
-              float3 Lo = ambientRad * baseRGB;
-              for (const LightRecord &light : lights) {
-                float3 L;
-                const float3 irr = evalLight(light, P, L);
-                float3 H = linalg::normalize(V + L);
-                float NdotL = std::max(linalg::dot(N,L), 0.f);
-                float NdotH = std::max(linalg::dot(N,H), 0.f);
-                float HdotV = std::max(linalg::dot(H,V), 0.f);
-                float denom = NdotH*NdotH*(a2-1.f)+1.f;
-                float D = a2 / (float(M_PI)*denom*denom + 0.0001f);
-                float G = gSGGX(NdotV)*gSGGX(NdotL);
-                float fc = 1.f - HdotV;
-                float fc5 = fc*fc*fc*fc*fc;
-                const float3 F = F0 + (float3(1.f) - F0) * fc5;
-                const float3 spec = D * G * F / (4.f*NdotV*NdotL+0.0001f);
-                const float3 kD = (float3(1.f) - F) * (1.f - metallic);
-                const float3 diff = kD * baseRGB / float(M_PI);
-                Lo += (diff + spec) * irr * NdotL;
-              }
-
-              float3 em = pbrMat->evalEmissive(uv);
-              fragColor = float4(Lo.x + em.x, Lo.y + em.y, Lo.z + em.z, bc.w);
-
-              float op = pbrMat->evalOpacity(uv, bc.w);
-              if (op <= 0.f) continue;
-              fragColor.w = op;
-
-            } else {
-              float4 col4 = (matteMat ? matteMat->color() : float4(0.8f,0.8f,0.8f,1.f)) * attr;
-              float3 radiance(ambientRad);
-              for (const LightRecord &light : lights) {
-                float3 L;
-                const float3 irr = evalLight(light, P, L);
-                radiance += irr * std::max(linalg::dot(N,L), 0.f) / float(M_PI);
-              }
-              const float3 lit = linalg::min(radiance, float3(1.f)) * col4.xyz();
-              fragColor = float4(lit, col4.w);
-
-              if (matteMat) {
-                float op = matteMat->evalOpacity(uv, col4.w);
-                if (op<=0.f) continue;
-                fragColor.w = op;
-              }
-            }
-
-            writeSample(px, py, PixelSample(fragColor, depth));
+            if (shadeFragment(N, P, attr, uv, fragColor))
+              writeSample(px, py, PixelSample(fragColor, depth));
           }
         }
       }
