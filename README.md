@@ -239,14 +239,18 @@ When `renderFrame()` is called, the `Frame` object:
 
 ## WebGPU rendering pipeline
 
-The GPU path creates a single render pipeline with WGSL shaders that support:
+The GPU path renders with compute passes:
 
-- Per-vertex positions, normals, and colors (interleaved vertex buffer)
-- A uniform buffer carrying the transforms, material color and ambient
-  radiance, and one with up to 32 directional, point and spot lights in view
-  space
-- Depth testing (`Depth24Plus`, less-than compare)
-- Readback via `CopyTextureToBuffer` + `MapAsync`
+- A clear pass fills the color and depth buffers with the background.
+- Each surface runs a depth pass, which keeps the nearest depth of each pixel
+  with an atomic minimum, then a color pass that shades the fragments at that
+  depth. A thread rasterizes one triangle, or ray casts one sphere, cylinder,
+  cone or curve segment across its screen bounds, so round geometry has exact
+  silhouettes, depth and normals.
+- Uniform buffers carry the transforms, the material and ambient radiance, and
+  up to 32 directional, point and spot lights in view space.
+- Volumes are ray marched afterward, against the surface depth.
+- The color and depth buffers are read back with `MapAsync`.
 
 ## Shaders
 
