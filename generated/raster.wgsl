@@ -987,39 +987,90 @@ fn RoundHit_x24init_0( position_6 : vec3<f32>,  normal_4 : vec3<f32>,  u_1 : f32
     return _S82;
 }
 
-fn pixelRay_0( clipToModel_1 : mat4x4<f32>,  width_3 : u32,  height_3 : u32,  px_0 : i32,  py_0 : i32,  origin_0 : ptr<function, vec3<f32>>,  dir_0 : ptr<function, vec3<f32>>,  tFar_0 : ptr<function, f32>)
+fn pixelToNdc_0( pixel_0 : vec2<f32>,  viewport_0 : vec2<f32>) -> vec2<f32>
 {
-    var ndc_1 : vec2<f32> = vec2<f32>((f32(px_0) + 0.5f) / f32(width_3) * 2.0f - 1.0f, 1.0f - (f32(py_0) + 0.5f) / f32(height_3) * 2.0f);
-    var a_1 : vec4<f32> = (((vec4<f32>(ndc_1, 0.0f, 1.0f)) * (clipToModel_1)));
-    var b_0 : vec4<f32> = (((vec4<f32>(ndc_1, 1.0f, 1.0f)) * (clipToModel_1)));
-    var _S83 : vec3<f32> = a_1.xyz / vec3<f32>(a_1.w);
-    (*origin_0) = _S83;
-    var d_1 : vec3<f32> = b_0.xyz / vec3<f32>(b_0.w) - _S83;
-    var _S84 : f32 = length(d_1);
-    (*tFar_0) = _S84;
-    (*dir_0) = d_1 / vec3<f32>(_S84);
-    return;
+    return vec2<f32>(pixel_0.x / viewport_0.x * 2.0f - 1.0f, 1.0f - pixel_0.y / viewport_0.y * 2.0f);
 }
 
-fn intersectSphere_0( o_0 : vec3<f32>,  d_2 : vec3<f32>,  c_4 : vec3<f32>,  r_0 : f32,  u_2 : f32,  tBest_0 : ptr<function, f32>,  nBest_0 : ptr<function, vec3<f32>>,  uBest_0 : ptr<function, f32>)
+struct Ray_0
 {
-    var f_15 : vec3<f32> = o_0 - c_4;
-    var b_1 : f32 = - dot(f_15, d_2);
-    var l_1 : vec3<f32> = f_15 + vec3<f32>(b_1) * d_2;
-    var _S85 : f32 = r_0 * r_0;
-    var disc_0 : f32 = _S85 - dot(l_1, l_1);
-    var _S86 : bool;
-    if(r_0 <= 0.0f)
+     origin_0 : vec3<f32>,
+     direction_3 : vec3<f32>,
+     tMax_0 : f32,
+};
+
+fn Ray_x24init_0( origin_1 : vec3<f32>,  direction_4 : vec3<f32>,  tMax_1 : f32) -> Ray_0
+{
+    var _S83 : Ray_0;
+    _S83.origin_0 = origin_1;
+    _S83.direction_3 = direction_4;
+    _S83.tMax_0 = tMax_1;
+    return _S83;
+}
+
+fn unprojectRay_0( clipToSpace_0 : mat4x4<f32>,  ndc_1 : vec2<f32>) -> Ray_0
+{
+    var a_1 : vec4<f32> = (((vec4<f32>(ndc_1, 0.0f, 1.0f)) * (clipToSpace_0)));
+    var b_0 : vec4<f32> = (((vec4<f32>(ndc_1, 1.0f, 1.0f)) * (clipToSpace_0)));
+    var ray_0 : Ray_0 = Ray_x24init_0(vec3<f32>(0.0f), vec3<f32>(0.0f, 0.0f, -1.0f), 3.39999995214436425e+38f);
+    var _S84 : vec3<f32> = a_1.xyz / vec3<f32>(a_1.w);
+    ray_0.origin_0 = _S84;
+    var span_0 : vec3<f32> = b_0.xyz / vec3<f32>(b_0.w) - _S84;
+    var _S85 : f32 = length(span_0);
+    ray_0.tMax_0 = _S85;
+    ray_0.direction_3 = span_0 / vec3<f32>(_S85);
+    return ray_0;
+}
+
+struct Hit_0
+{
+     t_0 : f32,
+     normal_5 : vec3<f32>,
+     u_2 : f32,
+};
+
+fn Hit_x24init_0( t_1 : f32,  normal_6 : vec3<f32>,  u_3 : f32) -> Hit_0
+{
+    var _S86 : Hit_0;
+    _S86.t_0 = t_1;
+    _S86.normal_5 = normal_6;
+    _S86.u_2 = u_3;
+    return _S86;
+}
+
+fn closer_0( ray_1 : Ray_0,  hit_0 : Hit_0,  t_2 : f32) -> bool
+{
+    var _S87 : bool;
+    if(t_2 >= 0.0f)
     {
-        _S86 = true;
+        _S87 = t_2 < (min(ray_1.tMax_0, hit_0.t_0));
     }
     else
     {
-        _S86 = disc_0 < 0.0f;
+        _S87 = false;
     }
-    if(_S86)
+    return _S87;
+}
+
+fn intersectSphere_0( ray_2 : Ray_0,  center_0 : vec3<f32>,  radius_0 : f32,  hit_1 : ptr<function, Hit_0>) -> bool
+{
+    var f_15 : vec3<f32> = ray_2.origin_0 - center_0;
+    var b_1 : f32 = - dot(f_15, ray_2.direction_3);
+    var l_1 : vec3<f32> = f_15 + vec3<f32>(b_1) * ray_2.direction_3;
+    var _S88 : f32 = radius_0 * radius_0;
+    var disc_0 : f32 = _S88 - dot(l_1, l_1);
+    var _S89 : bool;
+    if(radius_0 <= 0.0f)
     {
-        return;
+        _S89 = true;
+    }
+    else
+    {
+        _S89 = disc_0 < 0.0f;
+    }
+    if(_S89)
+    {
+        return false;
     }
     var t0_0 : f32;
     if(b_1 >= 0.0f)
@@ -1033,67 +1084,59 @@ fn intersectSphere_0( o_0 : vec3<f32>,  d_2 : vec3<f32>,  c_4 : vec3<f32>,  r_0 
     var q_0 : f32 = b_1 + t0_0 * sqrt(disc_0);
     if(q_0 != 0.0f)
     {
-        t0_0 = (dot(f_15, f_15) - _S85) / q_0;
+        t0_0 = (dot(f_15, f_15) - _S88) / q_0;
     }
     else
     {
         t0_0 = 0.0f;
     }
-    var _S87 : f32 = min(t0_0, q_0);
-    var t_0 : f32;
-    if(_S87 >= 0.0f)
+    var _S90 : f32 = min(t0_0, q_0);
+    var t_3 : f32;
+    if(_S90 >= 0.0f)
     {
-        t_0 = _S87;
+        t_3 = _S90;
     }
     else
     {
-        t_0 = max(t0_0, q_0);
+        t_3 = max(t0_0, q_0);
     }
-    if(t_0 < 0.0f)
+    if(!closer_0(ray_2, (*hit_1), t_3))
     {
-        _S86 = true;
+        return false;
     }
-    else
-    {
-        _S86 = t_0 >= (*tBest_0);
-    }
-    if(_S86)
-    {
-        return;
-    }
-    (*tBest_0) = t_0;
-    (*nBest_0) = (f_15 + vec3<f32>(t_0) * d_2) / vec3<f32>(r_0);
-    (*uBest_0) = u_2;
-    return;
+    (*hit_1).t_0 = t_3;
+    (*hit_1).normal_5 = (f_15 + vec3<f32>(t_3) * ray_2.direction_3) / vec3<f32>(radius_0);
+    (*hit_1).u_2 = 0.0f;
+    return true;
 }
 
-fn intersectConeBody_0( o_1 : vec3<f32>,  d_3 : vec3<f32>,  pa_0 : vec3<f32>,  pb_0 : vec3<f32>,  ra_0 : f32,  rb_0 : f32,  tBest_1 : ptr<function, f32>,  nBest_1 : ptr<function, vec3<f32>>,  uBest_1 : ptr<function, f32>)
+fn intersectCone_0( ray_3 : Ray_0,  p0_2 : vec3<f32>,  r0_2 : f32,  p1_2 : vec3<f32>,  r1_2 : f32,  hit_2 : ptr<function, Hit_0>) -> bool
 {
-    var ba_0 : vec3<f32> = pb_0 - pa_0;
-    var oa_0 : vec3<f32> = o_1 - pa_0;
+    var ba_0 : vec3<f32> = p1_2 - p0_2;
+    var oa_0 : vec3<f32> = ray_3.origin_0 - p0_2;
     var m0_0 : f32 = dot(ba_0, ba_0);
-    var _S88 : bool;
+    var found_0 : bool;
     if(m0_0 <= 0.0f)
     {
-        _S88 = true;
+        found_0 = true;
     }
     else
     {
-        _S88 = (max(ra_0, rb_0)) <= 0.0f;
+        found_0 = (max(r0_2, r1_2)) <= 0.0f;
     }
-    if(_S88)
+    if(found_0)
     {
-        return;
+        return false;
     }
     var m1_0 : f32 = dot(oa_0, ba_0);
-    var m2_0 : f32 = dot(d_3, ba_0);
-    var rr_0 : f32 = ra_0 - rb_0;
+    var m2_0 : f32 = dot(ray_3.direction_3, ba_0);
+    var rr_0 : f32 = r0_2 - r1_2;
     var hy_0 : f32 = m0_0 + rr_0 * rr_0;
-    var _S89 : f32 = m0_0 * m0_0;
-    var k2_0 : f32 = _S89 - m2_0 * m2_0 * hy_0;
-    var _S90 : f32 = m0_0 * ra_0;
-    var k1_0 : f32 = _S89 * dot(d_3, oa_0) - m1_0 * m2_0 * hy_0 + _S90 * rr_0 * m2_0;
-    var k0_0 : f32 = _S89 * dot(oa_0, oa_0) - m1_0 * m1_0 * hy_0 + _S90 * (2.0f * rr_0 * m1_0 - _S90);
+    var _S91 : f32 = m0_0 * m0_0;
+    var k2_0 : f32 = _S91 - m2_0 * m2_0 * hy_0;
+    var _S92 : f32 = m0_0 * r0_2;
+    var k1_0 : f32 = _S91 * dot(ray_3.direction_3, oa_0) - m1_0 * m2_0 * hy_0 + _S92 * rr_0 * m2_0;
+    var k0_0 : f32 = _S91 * dot(oa_0, oa_0) - m1_0 * m1_0 * hy_0 + _S92 * (2.0f * rr_0 * m1_0 - _S92);
     var t0_1 : f32;
     var t1_0 : f32;
     if((abs(k2_0)) > (9.99999997475242708e-07f * m0_0 * m0_0))
@@ -1101,28 +1144,29 @@ fn intersectConeBody_0( o_1 : vec3<f32>,  d_3 : vec3<f32>,  pa_0 : vec3<f32>,  p
         var h_1 : f32 = k1_0 * k1_0 - k2_0 * k0_0;
         if(h_1 < 0.0f)
         {
-            return;
+            return false;
         }
         var sh_0 : f32 = sqrt(h_1);
-        var _S91 : f32 = - k1_0;
-        var _S92 : f32 = (_S91 + sh_0) / k2_0;
-        t0_1 = (_S91 - sh_0) / k2_0;
-        t1_0 = _S92;
+        var _S93 : f32 = - k1_0;
+        var _S94 : f32 = (_S93 + sh_0) / k2_0;
+        t0_1 = (_S93 - sh_0) / k2_0;
+        t1_0 = _S94;
     }
     else
     {
-        var _S93 : f32 = 0.0f;
+        var _S95 : f32 = 0.0f;
         if((abs(k1_0)) > 0.0f)
         {
-            _S93 = -0.5f * k0_0 / k1_0;
+            _S95 = -0.5f * k0_0 / k1_0;
         }
         else
         {
-            return;
+            return false;
         }
-        t0_1 = _S93;
-        t1_0 = _S93;
+        t0_1 = _S95;
+        t1_0 = _S95;
     }
+    found_0 = false;
     var i_8 : u32 = u32(0);
     for(;;)
     {
@@ -1133,203 +1177,250 @@ fn intersectConeBody_0( o_1 : vec3<f32>,  d_3 : vec3<f32>,  pa_0 : vec3<f32>,  p
         {
             break;
         }
-        var t_1 : f32;
+        var t_4 : f32;
         if(i_8 == u32(0))
         {
-            t_1 = t0_1;
+            t_4 = t0_1;
         }
         else
         {
-            t_1 = t1_0;
+            t_4 = t1_0;
         }
-        var y_1 : f32 = m1_0 + t_1 * m2_0;
-        if(t_1 < 0.0f)
+        var y_1 : f32 = m1_0 + t_4 * m2_0;
+        var _S96 : bool;
+        if(!closer_0(ray_3, (*hit_2), t_4))
         {
-            _S88 = true;
+            _S96 = true;
         }
         else
         {
-            _S88 = t_1 >= (*tBest_1);
+            _S96 = y_1 < 0.0f;
         }
-        var _S94 : bool;
-        if(_S88)
+        var _S97 : bool;
+        if(_S96)
         {
-            _S94 = true;
+            _S97 = true;
         }
         else
         {
-            _S94 = y_1 < 0.0f;
+            _S97 = y_1 > m0_0;
         }
-        var _S95 : bool;
-        if(_S94)
-        {
-            _S95 = true;
-        }
-        else
-        {
-            _S95 = y_1 > m0_0;
-        }
-        if(_S95)
+        if(_S97)
         {
             i_8 = i_8 + u32(1);
             continue;
         }
-        (*tBest_1) = t_1;
-        var _S96 : vec3<f32> = vec3<f32>(m0_0);
-        (*nBest_1) = normalize(_S96 * (_S96 * (oa_0 + vec3<f32>(t_1) * d_3) + vec3<f32>(rr_0) * ba_0 * vec3<f32>(ra_0)) - ba_0 * vec3<f32>(hy_0) * vec3<f32>(y_1));
-        (*uBest_1) = y_1 / m0_0;
+        (*hit_2).t_0 = t_4;
+        var _S98 : vec3<f32> = vec3<f32>(m0_0);
+        (*hit_2).normal_5 = normalize(_S98 * (_S98 * (oa_0 + vec3<f32>(t_4) * ray_3.direction_3) + vec3<f32>(rr_0) * ba_0 * vec3<f32>(r0_2)) - ba_0 * vec3<f32>(hy_0) * vec3<f32>(y_1));
+        (*hit_2).u_2 = y_1 / m0_0;
+        found_0 = true;
         i_8 = i_8 + u32(1);
     }
-    return;
+    return found_0;
 }
 
-fn intersectDisc_0( o_2 : vec3<f32>,  d_4 : vec3<f32>,  c_5 : vec3<f32>,  n_0 : vec3<f32>,  r_1 : f32,  u_3 : f32,  tBest_2 : ptr<function, f32>,  nBest_2 : ptr<function, vec3<f32>>,  uBest_2 : ptr<function, f32>)
+fn intersectCurveSegment_0( ray_4 : Ray_0,  p0_3 : vec3<f32>,  r0_3 : f32,  p1_3 : vec3<f32>,  r1_3 : f32,  hit_3 : ptr<function, Hit_0>) -> bool
 {
-    var denom_0 : f32 = dot(d_4, n_0);
-    var _S97 : bool;
-    if(r_1 <= 0.0f)
+    var _S99 : bool = intersectCone_0(ray_4, p0_3, r0_3, p1_3, r1_3, &((*hit_3)));
+    var _S100 : bool = intersectSphere_0(ray_4, p0_3, r0_3, &((*hit_3)));
+    var found_1 : bool;
+    if(_S100)
     {
-        _S97 = true;
+        found_1 = true;
     }
     else
     {
-        _S97 = denom_0 == 0.0f;
+        found_1 = _S99;
     }
-    if(_S97)
+    var _S101 : bool = intersectSphere_0(ray_4, p1_3, r1_3, &((*hit_3)));
+    if(_S101)
     {
-        return;
+        (*hit_3).u_2 = 1.0f;
+        found_1 = true;
     }
-    var t_2 : f32 = dot(c_5 - o_2, n_0) / denom_0;
-    var x_3 : vec3<f32> = o_2 + vec3<f32>(t_2) * d_4 - c_5;
-    if(t_2 < 0.0f)
-    {
-        _S97 = true;
-    }
-    else
-    {
-        _S97 = t_2 >= (*tBest_2);
-    }
-    if(_S97)
-    {
-        _S97 = true;
-    }
-    else
-    {
-        _S97 = (dot(x_3, x_3)) > (r_1 * r_1);
-    }
-    if(_S97)
-    {
-        return;
-    }
-    (*tBest_2) = t_2;
-    (*nBest_2) = n_0;
-    (*uBest_2) = u_3;
-    return;
+    return found_1;
 }
 
-fn roundHit_0( shape_1 : u32,  p_2 : RoundPrimitive_0,  clipToModel_2 : mat4x4<f32>,  mvp_2 : mat4x4<f32>,  width_4 : u32,  height_4 : u32,  px_1 : i32,  py_1 : i32,  h_2 : ptr<function, RoundHit_0>) -> bool
+fn Ray_at_0( this_8 : Ray_0,  t_5 : f32) -> vec3<f32>
 {
-    const _S98 : vec3<f32> = vec3<f32>(0.0f, 0.0f, 1.0f);
-    (*h_2) = RoundHit_x24init_0(vec3<f32>(0.0f), _S98, 0.0f, 0.0f, true);
-    var o_3 : vec3<f32>;
-    var d_5 : vec3<f32>;
-    var tFar_1 : f32;
-    pixelRay_0(clipToModel_2, width_4, height_4, px_1, py_1, &(o_3), &(d_5), &(tFar_1));
-    var t_3 : f32 = tFar_1;
-    var n_1 : vec3<f32> = _S98;
-    var u_4 : f32 = 0.0f;
+    return this_8.origin_0 + vec3<f32>(t_5) * this_8.direction_3;
+}
+
+fn intersectDisc_0( ray_5 : Ray_0,  center_1 : vec3<f32>,  normal_7 : vec3<f32>,  radius_1 : f32,  hit_4 : ptr<function, Hit_0>) -> bool
+{
+    var denom_0 : f32 = dot(ray_5.direction_3, normal_7);
+    var _S102 : bool;
+    if(radius_1 <= 0.0f)
+    {
+        _S102 = true;
+    }
+    else
+    {
+        _S102 = denom_0 == 0.0f;
+    }
+    if(_S102)
+    {
+        return false;
+    }
+    var t_6 : f32 = dot(center_1 - ray_5.origin_0, normal_7) / denom_0;
+    var x_3 : vec3<f32> = Ray_at_0(ray_5, t_6) - center_1;
+    if(!closer_0(ray_5, (*hit_4), t_6))
+    {
+        _S102 = true;
+    }
+    else
+    {
+        _S102 = (dot(x_3, x_3)) > (radius_1 * radius_1);
+    }
+    if(_S102)
+    {
+        return false;
+    }
+    (*hit_4).t_0 = t_6;
+    (*hit_4).normal_5 = normal_7;
+    (*hit_4).u_2 = 0.0f;
+    return true;
+}
+
+fn intersectCappedCone_0( ray_6 : Ray_0,  p0_4 : vec3<f32>,  r0_4 : f32,  p1_4 : vec3<f32>,  r1_4 : f32,  caps_2 : u32,  hit_5 : ptr<function, Hit_0>) -> bool
+{
+    var found_2 : bool = intersectCone_0(ray_6, p0_4, r0_4, p1_4, r1_4, &((*hit_5)));
+    var ba_1 : vec3<f32> = p1_4 - p0_4;
+    if((dot(ba_1, ba_1)) <= 0.0f)
+    {
+        return found_2;
+    }
+    var axis_0 : vec3<f32> = normalize(ba_1);
+    var found_3 : bool;
+    if(((caps_2 & (u32(1)))) != u32(0))
+    {
+        var _S103 : bool = intersectDisc_0(ray_6, p0_4, (vec3<f32>(0) - axis_0), r0_4, &((*hit_5)));
+        found_3 = _S103;
+    }
+    else
+    {
+        found_3 = false;
+    }
+    if(found_3)
+    {
+        found_3 = true;
+    }
+    else
+    {
+        found_3 = found_2;
+    }
+    var _S104 : bool;
+    if(((caps_2 & (u32(2)))) != u32(0))
+    {
+        var _S105 : bool = intersectDisc_0(ray_6, p1_4, axis_0, r1_4, &((*hit_5)));
+        _S104 = _S105;
+    }
+    else
+    {
+        _S104 = false;
+    }
+    if(_S104)
+    {
+        (*hit_5).u_2 = 1.0f;
+        found_3 = true;
+    }
+    return found_3;
+}
+
+fn Hit_found_0( this_9 : Hit_0) -> bool
+{
+    return (this_9.t_0) < 3.39999995214436425e+38f;
+}
+
+fn roundHit_0( shape_1 : u32,  p_2 : RoundPrimitive_0,  clipToModel_1 : mat4x4<f32>,  mvp_2 : mat4x4<f32>,  width_3 : u32,  height_3 : u32,  px_0 : i32,  py_0 : i32,  h_2 : ptr<function, RoundHit_0>) -> bool
+{
+    const _S106 : vec3<f32> = vec3<f32>(0.0f, 0.0f, 1.0f);
+    (*h_2) = RoundHit_x24init_0(vec3<f32>(0.0f), _S106, 0.0f, 0.0f, true);
+    var ray_7 : Ray_0 = unprojectRay_0(clipToModel_1, pixelToNdc_0(vec2<f32>(f32(px_0), f32(py_0)) + vec2<f32>(0.5f), vec2<f32>(f32(width_3), f32(height_3))));
+    var hit_6 : Hit_0 = Hit_x24init_0(3.39999995214436425e+38f, _S106, 0.0f);
     if(shape_1 == u32(1))
     {
-        intersectSphere_0(o_3, d_5, p_2.p0_0, p_2.r0_0, 0.0f, &(t_3), &(n_1), &(u_4));
+        var _S107 : bool = intersectSphere_0(ray_7, p_2.p0_0, p_2.r0_0, &(hit_6));
     }
     else
     {
-        intersectConeBody_0(o_3, d_5, p_2.p0_0, p_2.p1_0, p_2.r0_0, p_2.r1_0, &(t_3), &(n_1), &(u_4));
         if(shape_1 == u32(4))
         {
-            intersectSphere_0(o_3, d_5, p_2.p0_0, p_2.r0_0, 0.0f, &(t_3), &(n_1), &(u_4));
-            intersectSphere_0(o_3, d_5, p_2.p1_0, p_2.r1_0, 1.0f, &(t_3), &(n_1), &(u_4));
+            var _S108 : bool = intersectCurveSegment_0(ray_7, p_2.p0_0, p_2.r0_0, p_2.p1_0, p_2.r1_0, &(hit_6));
         }
         else
         {
-            var axis_0 : vec3<f32> = normalize(p_2.p1_0 - p_2.p0_0);
-            if((((p_2.caps_0) & (u32(1)))) != u32(0))
-            {
-                intersectDisc_0(o_3, d_5, p_2.p0_0, (vec3<f32>(0) - axis_0), p_2.r0_0, 0.0f, &(t_3), &(n_1), &(u_4));
-            }
-            if((((p_2.caps_0) & (u32(2)))) != u32(0))
-            {
-                intersectDisc_0(o_3, d_5, p_2.p1_0, axis_0, p_2.r1_0, 1.0f, &(t_3), &(n_1), &(u_4));
-            }
+            var _S109 : bool = intersectCappedCone_0(ray_7, p_2.p0_0, p_2.r0_0, p_2.p1_0, p_2.r1_0, p_2.caps_0, &(hit_6));
         }
     }
-    if(t_3 >= tFar_1)
+    if(!Hit_found_0(hit_6))
     {
         return false;
     }
-    var _S99 : vec3<f32> = o_3 + vec3<f32>(t_3) * d_5;
-    (*h_2).position_5 = _S99;
-    (*h_2).normal_3 = n_1;
-    (*h_2).u_0 = u_4;
-    (*h_2).front_0 = (dot(n_1, d_5)) < 0.0f;
-    var clip_1 : vec4<f32> = (((vec4<f32>(_S99, 1.0f)) * (mvp_2)));
-    var _S100 : f32 = clip_1.w;
-    if(_S100 <= 0.0f)
+    var _S110 : vec3<f32> = Ray_at_0(ray_7, hit_6.t_0);
+    (*h_2).position_5 = _S110;
+    (*h_2).normal_3 = hit_6.normal_5;
+    (*h_2).u_0 = hit_6.u_2;
+    (*h_2).front_0 = (dot(hit_6.normal_5, ray_7.direction_3)) < 0.0f;
+    var clip_1 : vec4<f32> = (((vec4<f32>(_S110, 1.0f)) * (mvp_2)));
+    var _S111 : f32 = clip_1.w;
+    if(_S111 <= 0.0f)
     {
         return false;
     }
-    var _S101 : f32 = clip_1.z / _S100;
-    (*h_2).depth_3 = _S101;
-    var _S102 : bool;
-    if(_S101 >= 0.0f)
+    var _S112 : f32 = clip_1.z / _S111;
+    (*h_2).depth_3 = _S112;
+    var _S113 : bool;
+    if(_S112 >= 0.0f)
     {
-        _S102 = ((*h_2).depth_3) <= 1.0f;
+        _S113 = ((*h_2).depth_3) <= 1.0f;
     }
     else
     {
-        _S102 = false;
+        _S113 = false;
     }
-    return _S102;
+    return _S113;
 }
 
 fn RasterSource_x24init_0( color_9 : vec4<f32>) -> RasterSource_0
 {
-    var _S103 : RasterSource_0;
-    _S103.color_2 = color_9;
-    return _S103;
+    var _S114 : RasterSource_0;
+    _S114.color_2 = color_9;
+    return _S114;
 }
 
 fn FragmentContext_x24init_0( positionVC_1 : vec4<f32>,  normalVC_1 : vec3<f32>,  tangentVC_1 : vec3<f32>,  uv_6 : vec2<f32>,  ambientColor_5 : vec3<f32>,  diffuseColor_1 : vec3<f32>,  specularColor_5 : vec3<f32>,  specularPower_5 : f32,  opacity_5 : f32,  color_10 : vec4<f32>,  depth_5 : f32,  ids_1 : vec4<u32>,  fragCoord_3 : vec4<f32>,  primitiveId_6 : u32,  cellId_6 : u32,  frontFacing_3 : bool) -> FragmentContext_0
 {
-    var _S104 : FragmentContext_0;
-    _S104.positionVC_0 = positionVC_1;
-    _S104.normalVC_0 = normalVC_1;
-    _S104.tangentVC_0 = tangentVC_1;
-    _S104.uv_0 = uv_6;
-    _S104.ambientColor_0 = ambientColor_5;
-    _S104.diffuseColor_0 = diffuseColor_1;
-    _S104.specularColor_0 = specularColor_5;
-    _S104.specularPower_0 = specularPower_5;
-    _S104.opacity_0 = opacity_5;
-    _S104.color_0 = color_10;
-    _S104.depth_1 = depth_5;
-    _S104.ids_0 = ids_1;
-    _S104.fragCoord_0 = fragCoord_3;
-    _S104.primitiveId_0 = primitiveId_6;
-    _S104.cellId_0 = cellId_6;
-    _S104.frontFacing_0 = frontFacing_3;
-    return _S104;
+    var _S115 : FragmentContext_0;
+    _S115.positionVC_0 = positionVC_1;
+    _S115.normalVC_0 = normalVC_1;
+    _S115.tangentVC_0 = tangentVC_1;
+    _S115.uv_0 = uv_6;
+    _S115.ambientColor_0 = ambientColor_5;
+    _S115.diffuseColor_0 = diffuseColor_1;
+    _S115.specularColor_0 = specularColor_5;
+    _S115.specularPower_0 = specularPower_5;
+    _S115.opacity_0 = opacity_5;
+    _S115.color_0 = color_10;
+    _S115.depth_1 = depth_5;
+    _S115.ids_0 = ids_1;
+    _S115.fragCoord_0 = fragCoord_3;
+    _S115.primitiveId_0 = primitiveId_6;
+    _S115.cellId_0 = cellId_6;
+    _S115.frontFacing_0 = frontFacing_3;
+    return _S115;
 }
 
-fn roundFragment_0( h_3 : RoundHit_0,  id_0 : u32,  px_2 : i32,  py_2 : i32) -> FragmentContext_0
+fn roundFragment_0( h_3 : RoundHit_0,  id_0 : u32,  px_1 : i32,  py_1 : i32) -> FragmentContext_0
 {
-    const _S105 : vec4<f32> = vec4<f32>(0.0f, 0.0f, 0.0f, 1.0f);
-    var _S106 : vec3<f32> = vec3<f32>(0.0f);
-    var f_16 : FragmentContext_0 = FragmentContext_x24init_0(_S105, vec3<f32>(0.0f, 0.0f, 1.0f), _S106, vec2<f32>(0.0f), _S106, vec3<f32>(1.0f), _S106, 1.0f, 1.0f, _S105, 0.0f, vec4<u32>(u32(0)), vec4<f32>(0.0f), u32(0), u32(0), true);
+    const _S116 : vec4<f32> = vec4<f32>(0.0f, 0.0f, 0.0f, 1.0f);
+    var _S117 : vec3<f32> = vec3<f32>(0.0f);
+    var f_16 : FragmentContext_0 = FragmentContext_x24init_0(_S116, vec3<f32>(0.0f, 0.0f, 1.0f), _S117, vec2<f32>(0.0f), _S117, vec3<f32>(1.0f), _S117, 1.0f, 1.0f, _S116, 0.0f, vec4<u32>(u32(0)), vec4<f32>(0.0f), u32(0), u32(0), true);
     f_16.positionVC_0 = vec4<f32>(h_3.position_5, 1.0f);
     f_16.normalVC_0 = h_3.normal_3;
     f_16.uv_0 = vec2<f32>(h_3.u_0, 0.0f);
-    f_16.fragCoord_0 = vec4<f32>(f32(px_2) + 0.5f, f32(py_2) + 0.5f, h_3.depth_3, 1.0f);
+    f_16.fragCoord_0 = vec4<f32>(f32(px_1) + 0.5f, f32(py_1) + 0.5f, h_3.depth_3, 1.0f);
     f_16.depth_1 = h_3.depth_3;
     f_16.primitiveId_0 = id_0;
     f_16.cellId_0 = id_0;
@@ -1340,8 +1431,8 @@ fn roundFragment_0( h_3 : RoundHit_0,  id_0 : u32,  px_2 : i32,  py_2 : i32) -> 
 fn fragmentDepth_0( source_3 : RasterSource_0,  f_17 : ptr<function, FragmentContext_0>,  s_17 : ptr<function, SurfaceSample_0>,  depth_6 : ptr<function, f32>) -> bool
 {
     (*depth_6) = (*f_17).depth_1;
-    var _S107 : bool = surfaceCoverage_0(source_3, &((*f_17)), &((*s_17)));
-    if(!_S107)
+    var _S118 : bool = surfaceCoverage_0(source_3, &((*f_17)), &((*s_17)));
+    if(!_S118)
     {
         return false;
     }
@@ -1352,8 +1443,8 @@ fn fragmentDepth_0( source_3 : RasterSource_0,  f_17 : ptr<function, FragmentCon
 fn fragmentDepth_1( source_4 : RasterSource_0,  f_18 : ptr<function, FragmentContext_0>,  s_18 : ptr<function, SurfaceSample_0>,  depth_7 : ptr<function, f32>) -> bool
 {
     (*depth_7) = (*f_18).depth_1;
-    var _S108 : bool = surfaceCoverage_0(source_4, &((*f_18)), &((*s_18)));
-    if(!_S108)
+    var _S119 : bool = surfaceCoverage_0(source_4, &((*f_18)), &((*s_18)));
+    if(!_S119)
     {
         return false;
     }
@@ -1361,9 +1452,9 @@ fn fragmentDepth_1( source_4 : RasterSource_0,  f_18 : ptr<function, FragmentCon
     return true;
 }
 
-fn depthToU32_0( d_6 : f32) -> u32
+fn depthToU32_0( d_1 : f32) -> u32
 {
-    return (bitcast<u32>((clamp(d_6, 0.0f, 1.0f))));
+    return (bitcast<u32>((clamp(d_1, 0.0f, 1.0f))));
 }
 
 fn roundPass_0( idx_0 : u32,  depthPass_0 : bool)
@@ -1374,25 +1465,25 @@ fn roundPass_0( idx_0 : u32,  depthPass_0 : bool)
     }
     var p_3 : RoundPrimitive_0 = fetchRound_0(idx_0);
     var box_1 : vec4<i32>;
-    var _S109 : bool = roundBounds_0(p_3, mat4x4<f32>(params_0.mvp_0.data_0[i32(0)][i32(0)], params_0.mvp_0.data_0[i32(1)][i32(0)], params_0.mvp_0.data_0[i32(2)][i32(0)], params_0.mvp_0.data_0[i32(3)][i32(0)], params_0.mvp_0.data_0[i32(0)][i32(1)], params_0.mvp_0.data_0[i32(1)][i32(1)], params_0.mvp_0.data_0[i32(2)][i32(1)], params_0.mvp_0.data_0[i32(3)][i32(1)], params_0.mvp_0.data_0[i32(0)][i32(2)], params_0.mvp_0.data_0[i32(1)][i32(2)], params_0.mvp_0.data_0[i32(2)][i32(2)], params_0.mvp_0.data_0[i32(3)][i32(2)], params_0.mvp_0.data_0[i32(0)][i32(3)], params_0.mvp_0.data_0[i32(1)][i32(3)], params_0.mvp_0.data_0[i32(2)][i32(3)], params_0.mvp_0.data_0[i32(3)][i32(3)]), params_0.width_1, params_0.height_1, &(box_1));
-    if(!_S109)
+    var _S120 : bool = roundBounds_0(p_3, mat4x4<f32>(params_0.mvp_0.data_0[i32(0)][i32(0)], params_0.mvp_0.data_0[i32(1)][i32(0)], params_0.mvp_0.data_0[i32(2)][i32(0)], params_0.mvp_0.data_0[i32(3)][i32(0)], params_0.mvp_0.data_0[i32(0)][i32(1)], params_0.mvp_0.data_0[i32(1)][i32(1)], params_0.mvp_0.data_0[i32(2)][i32(1)], params_0.mvp_0.data_0[i32(3)][i32(1)], params_0.mvp_0.data_0[i32(0)][i32(2)], params_0.mvp_0.data_0[i32(1)][i32(2)], params_0.mvp_0.data_0[i32(2)][i32(2)], params_0.mvp_0.data_0[i32(3)][i32(2)], params_0.mvp_0.data_0[i32(0)][i32(3)], params_0.mvp_0.data_0[i32(1)][i32(3)], params_0.mvp_0.data_0[i32(2)][i32(3)], params_0.mvp_0.data_0[i32(3)][i32(3)]), params_0.width_1, params_0.height_1, &(box_1));
+    if(!_S120)
     {
         return;
     }
-    var py_3 : i32 = box_1.y;
+    var py_2 : i32 = box_1.y;
     for(;;)
     {
-        if(py_3 <= (box_1.w))
+        if(py_2 <= (box_1.w))
         {
         }
         else
         {
             break;
         }
-        var px_3 : i32 = box_1.x;
+        var px_2 : i32 = box_1.x;
         for(;;)
         {
-            if(px_3 <= (box_1.z))
+            if(px_2 <= (box_1.z))
             {
             }
             else
@@ -1400,63 +1491,63 @@ fn roundPass_0( idx_0 : u32,  depthPass_0 : bool)
                 break;
             }
             var h_4 : RoundHit_0;
-            var _S110 : bool = roundHit_0(params_0.shape_0, p_3, mat4x4<f32>(params_0.clipToModel_0.data_0[i32(0)][i32(0)], params_0.clipToModel_0.data_0[i32(1)][i32(0)], params_0.clipToModel_0.data_0[i32(2)][i32(0)], params_0.clipToModel_0.data_0[i32(3)][i32(0)], params_0.clipToModel_0.data_0[i32(0)][i32(1)], params_0.clipToModel_0.data_0[i32(1)][i32(1)], params_0.clipToModel_0.data_0[i32(2)][i32(1)], params_0.clipToModel_0.data_0[i32(3)][i32(1)], params_0.clipToModel_0.data_0[i32(0)][i32(2)], params_0.clipToModel_0.data_0[i32(1)][i32(2)], params_0.clipToModel_0.data_0[i32(2)][i32(2)], params_0.clipToModel_0.data_0[i32(3)][i32(2)], params_0.clipToModel_0.data_0[i32(0)][i32(3)], params_0.clipToModel_0.data_0[i32(1)][i32(3)], params_0.clipToModel_0.data_0[i32(2)][i32(3)], params_0.clipToModel_0.data_0[i32(3)][i32(3)]), mat4x4<f32>(params_0.mvp_0.data_0[i32(0)][i32(0)], params_0.mvp_0.data_0[i32(1)][i32(0)], params_0.mvp_0.data_0[i32(2)][i32(0)], params_0.mvp_0.data_0[i32(3)][i32(0)], params_0.mvp_0.data_0[i32(0)][i32(1)], params_0.mvp_0.data_0[i32(1)][i32(1)], params_0.mvp_0.data_0[i32(2)][i32(1)], params_0.mvp_0.data_0[i32(3)][i32(1)], params_0.mvp_0.data_0[i32(0)][i32(2)], params_0.mvp_0.data_0[i32(1)][i32(2)], params_0.mvp_0.data_0[i32(2)][i32(2)], params_0.mvp_0.data_0[i32(3)][i32(2)], params_0.mvp_0.data_0[i32(0)][i32(3)], params_0.mvp_0.data_0[i32(1)][i32(3)], params_0.mvp_0.data_0[i32(2)][i32(3)], params_0.mvp_0.data_0[i32(3)][i32(3)]), params_0.width_1, params_0.height_1, px_3, py_3, &(h_4));
-            if(!_S110)
+            var _S121 : bool = roundHit_0(params_0.shape_0, p_3, mat4x4<f32>(params_0.clipToModel_0.data_0[i32(0)][i32(0)], params_0.clipToModel_0.data_0[i32(1)][i32(0)], params_0.clipToModel_0.data_0[i32(2)][i32(0)], params_0.clipToModel_0.data_0[i32(3)][i32(0)], params_0.clipToModel_0.data_0[i32(0)][i32(1)], params_0.clipToModel_0.data_0[i32(1)][i32(1)], params_0.clipToModel_0.data_0[i32(2)][i32(1)], params_0.clipToModel_0.data_0[i32(3)][i32(1)], params_0.clipToModel_0.data_0[i32(0)][i32(2)], params_0.clipToModel_0.data_0[i32(1)][i32(2)], params_0.clipToModel_0.data_0[i32(2)][i32(2)], params_0.clipToModel_0.data_0[i32(3)][i32(2)], params_0.clipToModel_0.data_0[i32(0)][i32(3)], params_0.clipToModel_0.data_0[i32(1)][i32(3)], params_0.clipToModel_0.data_0[i32(2)][i32(3)], params_0.clipToModel_0.data_0[i32(3)][i32(3)]), mat4x4<f32>(params_0.mvp_0.data_0[i32(0)][i32(0)], params_0.mvp_0.data_0[i32(1)][i32(0)], params_0.mvp_0.data_0[i32(2)][i32(0)], params_0.mvp_0.data_0[i32(3)][i32(0)], params_0.mvp_0.data_0[i32(0)][i32(1)], params_0.mvp_0.data_0[i32(1)][i32(1)], params_0.mvp_0.data_0[i32(2)][i32(1)], params_0.mvp_0.data_0[i32(3)][i32(1)], params_0.mvp_0.data_0[i32(0)][i32(2)], params_0.mvp_0.data_0[i32(1)][i32(2)], params_0.mvp_0.data_0[i32(2)][i32(2)], params_0.mvp_0.data_0[i32(3)][i32(2)], params_0.mvp_0.data_0[i32(0)][i32(3)], params_0.mvp_0.data_0[i32(1)][i32(3)], params_0.mvp_0.data_0[i32(2)][i32(3)], params_0.mvp_0.data_0[i32(3)][i32(3)]), params_0.width_1, params_0.height_1, px_2, py_2, &(h_4));
+            if(!_S121)
             {
-                px_3 = px_3 + i32(1);
+                px_2 = px_2 + i32(1);
                 continue;
             }
             var source_5 : RasterSource_0 = RasterSource_x24init_0(mix(p_3.c0_0, p_3.c1_0, vec4<f32>(h_4.u_0)));
-            var f_19 : FragmentContext_0 = roundFragment_0(h_4, idx_0, px_3, py_3);
+            var f_19 : FragmentContext_0 = roundFragment_0(h_4, idx_0, px_2, py_2);
             var s_19 : SurfaceSample_0;
             var depth_8 : f32;
-            var _S111 : bool = fragmentDepth_0(source_5, &(f_19), &(s_19), &(depth_8));
-            if(!_S111)
+            var _S122 : bool = fragmentDepth_0(source_5, &(f_19), &(s_19), &(depth_8));
+            if(!_S122)
             {
-                px_3 = px_3 + i32(1);
+                px_2 = px_2 + i32(1);
                 continue;
             }
-            var pixIdx_0 : u32 = u32(py_3) * params_0.width_1 + u32(px_3);
+            var pixIdx_0 : u32 = u32(py_2) * params_0.width_1 + u32(px_2);
             if(depthPass_0)
             {
-                var _S112 : u32 = atomicMin(&(depthBufI_0[pixIdx_0]), depthToU32_0(depth_8));
-                px_3 = px_3 + i32(1);
+                var _S123 : u32 = atomicMin(&(depthBufI_0[pixIdx_0]), depthToU32_0(depth_8));
+                px_2 = px_2 + i32(1);
                 continue;
             }
-            var _S113 : u32 = depthToU32_0(depth_8);
-            var _S114 : u32 = atomicLoad(&(depthBufI_0[pixIdx_0]));
-            if(_S113 > (_S114 + u32(256)))
+            var _S124 : u32 = depthToU32_0(depth_8);
+            var _S125 : u32 = atomicLoad(&(depthBufI_0[pixIdx_0]));
+            if(_S124 > (_S125 + u32(256)))
             {
-                px_3 = px_3 + i32(1);
+                px_2 = px_2 + i32(1);
                 continue;
             }
-            var _S115 : bool = surfaceShade_0(source_5, &(f_19), s_19);
-            if(!_S115)
+            var _S126 : bool = surfaceShade_0(source_5, &(f_19), s_19);
+            if(!_S126)
             {
-                px_3 = px_3 + i32(1);
+                px_2 = px_2 + i32(1);
                 continue;
             }
             colorBuf_0[pixIdx_0] = f_19.color_0;
-            px_3 = px_3 + i32(1);
+            px_2 = px_2 + i32(1);
         }
-        py_3 = py_3 + i32(1);
+        py_2 = py_2 + i32(1);
     }
     return;
 }
 
-fn VertexSample_x24init_0( position_7 : vec3<f32>,  normal_5 : vec3<f32>,  tangent_3 : vec3<f32>,  uv_7 : vec2<f32>,  color_11 : vec4<f32>,  pointId_3 : u32,  cellId_7 : u32,  primitiveId_7 : u32,  modelToClip_3 : mat4x4<f32>) -> VertexSample_0
+fn VertexSample_x24init_0( position_7 : vec3<f32>,  normal_8 : vec3<f32>,  tangent_3 : vec3<f32>,  uv_7 : vec2<f32>,  color_11 : vec4<f32>,  pointId_3 : u32,  cellId_7 : u32,  primitiveId_7 : u32,  modelToClip_3 : mat4x4<f32>) -> VertexSample_0
 {
-    var _S116 : VertexSample_0;
-    _S116.position_2 = position_7;
-    _S116.normal_1 = normal_5;
-    _S116.tangent_1 = tangent_3;
-    _S116.uv_3 = uv_7;
-    _S116.color_3 = color_11;
-    _S116.pointId_1 = pointId_3;
-    _S116.cellId_3 = cellId_7;
-    _S116.primitiveId_3 = primitiveId_7;
-    _S116.modelToClip_1 = modelToClip_3;
-    return _S116;
+    var _S127 : VertexSample_0;
+    _S127.position_2 = position_7;
+    _S127.normal_1 = normal_8;
+    _S127.tangent_1 = tangent_3;
+    _S127.uv_3 = uv_7;
+    _S127.color_3 = color_11;
+    _S127.pointId_1 = pointId_3;
+    _S127.cellId_3 = cellId_7;
+    _S127.primitiveId_3 = primitiveId_7;
+    _S127.modelToClip_1 = modelToClip_3;
+    return _S127;
 }
 
 struct ScreenTriangle_0
@@ -1476,19 +1567,19 @@ struct ScreenTriangle_0
 
 fn ScreenTriangle_x24init_0( s0_1 : vec3<f32>,  s1_1 : vec3<f32>,  s2_1 : vec3<f32>,  ndc0_1 : vec3<f32>,  ndc1_1 : vec3<f32>,  ndc2_1 : vec3<f32>,  area_1 : f32,  minX_1 : f32,  maxX_1 : f32,  minY_1 : f32,  maxY_1 : f32) -> ScreenTriangle_0
 {
-    var _S117 : ScreenTriangle_0;
-    _S117.s0_0 = s0_1;
-    _S117.s1_0 = s1_1;
-    _S117.s2_0 = s2_1;
-    _S117.ndc0_0 = ndc0_1;
-    _S117.ndc1_0 = ndc1_1;
-    _S117.ndc2_0 = ndc2_1;
-    _S117.area_0 = area_1;
-    _S117.minX_0 = minX_1;
-    _S117.maxX_0 = maxX_1;
-    _S117.minY_0 = minY_1;
-    _S117.maxY_0 = maxY_1;
-    return _S117;
+    var _S128 : ScreenTriangle_0;
+    _S128.s0_0 = s0_1;
+    _S128.s1_0 = s1_1;
+    _S128.s2_0 = s2_1;
+    _S128.ndc0_0 = ndc0_1;
+    _S128.ndc1_0 = ndc1_1;
+    _S128.ndc2_0 = ndc2_1;
+    _S128.area_0 = area_1;
+    _S128.minX_0 = minX_1;
+    _S128.maxX_0 = maxX_1;
+    _S128.minY_0 = minY_1;
+    _S128.maxY_0 = maxY_1;
+    return _S128;
 }
 
 struct Triangle_0
@@ -1496,61 +1587,61 @@ struct Triangle_0
      v0_0 : VertexSample_0,
      v1_0 : VertexSample_0,
      v2_0 : VertexSample_0,
-     t_4 : ScreenTriangle_0,
+     t_7 : ScreenTriangle_0,
      faceNormal_0 : vec3<f32>,
      opposite_0 : vec4<f32>,
      id_1 : u32,
 };
 
-fn Triangle_x24init_0( v0_1 : VertexSample_0,  v1_1 : VertexSample_0,  v2_1 : VertexSample_0,  t_5 : ScreenTriangle_0,  faceNormal_1 : vec3<f32>,  opposite_1 : vec4<f32>,  id_2 : u32) -> Triangle_0
+fn Triangle_x24init_0( v0_1 : VertexSample_0,  v1_1 : VertexSample_0,  v2_1 : VertexSample_0,  t_8 : ScreenTriangle_0,  faceNormal_1 : vec3<f32>,  opposite_1 : vec4<f32>,  id_2 : u32) -> Triangle_0
 {
-    var _S118 : Triangle_0;
-    _S118.v0_0 = v0_1;
-    _S118.v1_0 = v1_1;
-    _S118.v2_0 = v2_1;
-    _S118.t_4 = t_5;
-    _S118.faceNormal_0 = faceNormal_1;
-    _S118.opposite_0 = opposite_1;
-    _S118.id_1 = id_2;
-    return _S118;
+    var _S129 : Triangle_0;
+    _S129.v0_0 = v0_1;
+    _S129.v1_0 = v1_1;
+    _S129.v2_0 = v2_1;
+    _S129.t_7 = t_8;
+    _S129.faceNormal_0 = faceNormal_1;
+    _S129.opposite_0 = opposite_1;
+    _S129.id_1 = id_2;
+    return _S129;
 }
 
 fn primitiveOf_0( triIdx_0 : u32) -> u32
 {
-    var _S119 : u32;
+    var _S130 : u32;
     if((params_0.quads_0) != u32(0))
     {
-        _S119 = (triIdx_0 >> (u32(1)));
+        _S130 = (triIdx_0 >> (u32(1)));
     }
     else
     {
-        _S119 = triIdx_0;
+        _S130 = triIdx_0;
     }
-    return _S119;
+    return _S130;
 }
 
 fn triangleIndices_0( triIdx_1 : u32) -> vec3<u32>
 {
-    var _S120 : u32 = triIdx_1 * u32(3);
-    return vec3<u32>(indices_0[_S120], indices_0[_S120 + u32(1)], indices_0[_S120 + u32(2)]);
+    var _S131 : u32 = triIdx_1 * u32(3);
+    return vec3<u32>(indices_0[_S131], indices_0[_S131 + u32(1)], indices_0[_S131 + u32(2)]);
 }
 
 fn getPosition_0( i_9 : u32) -> vec3<f32>
 {
-    var _S121 : u32 = i_9 * u32(3);
-    return vec3<f32>(positions_0[_S121], positions_0[_S121 + u32(1)], positions_0[_S121 + u32(2)]);
+    var _S132 : u32 = i_9 * u32(3);
+    return vec3<f32>(positions_0[_S132], positions_0[_S132 + u32(1)], positions_0[_S132 + u32(2)]);
 }
 
 fn getNormal_0( i_10 : u32) -> vec3<f32>
 {
-    var _S122 : u32 = i_10 * u32(3);
-    return vec3<f32>(normals_0[_S122], normals_0[_S122 + u32(1)], normals_0[_S122 + u32(2)]);
+    var _S133 : u32 = i_10 * u32(3);
+    return vec3<f32>(normals_0[_S133], normals_0[_S133 + u32(1)], normals_0[_S133 + u32(2)]);
 }
 
-fn fetchVertex_0( triIdx_2 : u32,  idx_1 : u32,  c_6 : ptr<function, VertexContext_0>) -> VertexSample_0
+fn fetchVertex_0( triIdx_2 : u32,  idx_1 : u32,  c_4 : ptr<function, VertexContext_0>) -> VertexSample_0
 {
-    var _S123 : vec3<f32> = vec3<f32>(0.0f);
-    var v_7 : VertexSample_0 = VertexSample_x24init_0(_S123, vec3<f32>(0.0f, 0.0f, 1.0f), _S123, vec2<f32>(0.0f), vec4<f32>(1.0f), u32(0), u32(0), u32(0), mat4x4<f32>(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f));
+    var _S134 : vec3<f32> = vec3<f32>(0.0f);
+    var v_7 : VertexSample_0 = VertexSample_x24init_0(_S134, vec3<f32>(0.0f, 0.0f, 1.0f), _S134, vec2<f32>(0.0f), vec4<f32>(1.0f), u32(0), u32(0), u32(0), mat4x4<f32>(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f));
     v_7.position_2 = getPosition_0(idx_1);
     if((params_0.hasNormals_0) != u32(0))
     {
@@ -1558,38 +1649,38 @@ fn fetchVertex_0( triIdx_2 : u32,  idx_1 : u32,  c_6 : ptr<function, VertexConte
     }
     if((params_0.hasColors_0) != u32(0))
     {
-        var _S124 : u32;
+        var _S135 : u32;
         if((params_0.hasColors_0) == u32(2))
         {
-            _S124 = triIdx_2;
+            _S135 = triIdx_2;
         }
         else
         {
-            _S124 = idx_1;
+            _S135 = idx_1;
         }
-        v_7.color_3 = getColor_0(_S124);
+        v_7.color_3 = getColor_0(_S135);
     }
     v_7.pointId_1 = idx_1;
-    var _S125 : u32 = primitiveOf_0(triIdx_2);
-    v_7.cellId_3 = _S125;
-    v_7.primitiveId_3 = _S125;
+    var _S136 : u32 = primitiveOf_0(triIdx_2);
+    v_7.cellId_3 = _S136;
+    v_7.primitiveId_3 = _S136;
     v_7.modelToClip_1 = mat4x4<f32>(params_0.mvp_0.data_0[i32(0)][i32(0)], params_0.mvp_0.data_0[i32(1)][i32(0)], params_0.mvp_0.data_0[i32(2)][i32(0)], params_0.mvp_0.data_0[i32(3)][i32(0)], params_0.mvp_0.data_0[i32(0)][i32(1)], params_0.mvp_0.data_0[i32(1)][i32(1)], params_0.mvp_0.data_0[i32(2)][i32(1)], params_0.mvp_0.data_0[i32(3)][i32(1)], params_0.mvp_0.data_0[i32(0)][i32(2)], params_0.mvp_0.data_0[i32(1)][i32(2)], params_0.mvp_0.data_0[i32(2)][i32(2)], params_0.mvp_0.data_0[i32(3)][i32(2)], params_0.mvp_0.data_0[i32(0)][i32(3)], params_0.mvp_0.data_0[i32(1)][i32(3)], params_0.mvp_0.data_0[i32(2)][i32(3)], params_0.mvp_0.data_0[i32(3)][i32(3)]);
-    var _S126 : VertexSample_0 = shadeVertex_0(v_7, &((*c_6)));
-    return _S126;
+    var _S137 : VertexSample_0 = shadeVertex_0(v_7, &((*c_4)));
+    return _S137;
 }
 
-fn edgeFunction_0( a_2 : vec2<f32>,  b_2 : vec2<f32>,  c_7 : vec2<f32>) -> f32
+fn edgeFunction_0( a_2 : vec2<f32>,  b_2 : vec2<f32>,  c_5 : vec2<f32>) -> f32
 {
-    var _S127 : f32 = a_2.x;
-    var _S128 : f32 = b_2.x;
+    var _S138 : f32 = a_2.x;
+    var _S139 : f32 = b_2.x;
     var swap_0 : bool;
-    if(_S127 > _S128)
+    if(_S138 > _S139)
     {
         swap_0 = true;
     }
     else
     {
-        if(_S127 == _S128)
+        if(_S138 == _S139)
         {
             swap_0 = (a_2.y) > (b_2.y);
         }
@@ -1616,155 +1707,155 @@ fn edgeFunction_0( a_2 : vec2<f32>,  b_2 : vec2<f32>,  c_7 : vec2<f32>) -> f32
     {
         q_1 = b_2;
     }
-    var _S129 : f32 = p_4.x;
-    var _S130 : f32 = p_4.y;
-    var e_0 : f32 = (c_7.x - _S129) * (q_1.y - _S130) - (c_7.y - _S130) * (q_1.x - _S129);
-    var _S131 : f32;
+    var _S140 : f32 = p_4.x;
+    var _S141 : f32 = p_4.y;
+    var e_0 : f32 = (c_5.x - _S140) * (q_1.y - _S141) - (c_5.y - _S141) * (q_1.x - _S140);
+    var _S142 : f32;
     if(swap_0)
     {
-        _S131 = - e_0;
+        _S142 = - e_0;
     }
     else
     {
-        _S131 = e_0;
+        _S142 = e_0;
     }
-    return _S131;
+    return _S142;
 }
 
-fn setupScreenTriangleClip_0( c0_2 : vec4<f32>,  c1_2 : vec4<f32>,  c2_0 : vec4<f32>,  width_5 : u32,  height_5 : u32,  t_6 : ptr<function, ScreenTriangle_0>) -> bool
+fn setupScreenTriangleClip_0( c0_2 : vec4<f32>,  c1_2 : vec4<f32>,  c2_0 : vec4<f32>,  width_4 : u32,  height_4 : u32,  t_9 : ptr<function, ScreenTriangle_0>) -> bool
 {
-    var _S132 : vec3<f32> = vec3<f32>(0.0f);
-    (*t_6) = ScreenTriangle_x24init_0(_S132, _S132, _S132, _S132, _S132, _S132, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
-    var _S133 : f32 = c0_2.w;
-    var _S134 : bool;
-    if(_S133 <= 0.0f)
+    var _S143 : vec3<f32> = vec3<f32>(0.0f);
+    (*t_9) = ScreenTriangle_x24init_0(_S143, _S143, _S143, _S143, _S143, _S143, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
+    var _S144 : f32 = c0_2.w;
+    var _S145 : bool;
+    if(_S144 <= 0.0f)
     {
-        _S134 = true;
+        _S145 = true;
     }
     else
     {
-        _S134 = (c1_2.w) <= 0.0f;
+        _S145 = (c1_2.w) <= 0.0f;
     }
-    if(_S134)
+    if(_S145)
     {
-        _S134 = true;
+        _S145 = true;
     }
     else
     {
-        _S134 = (c2_0.w) <= 0.0f;
+        _S145 = (c2_0.w) <= 0.0f;
     }
-    if(_S134)
+    if(_S145)
     {
         return false;
     }
-    var _S135 : vec3<f32> = c0_2.xyz / vec3<f32>(_S133);
-    (*t_6).ndc0_0 = _S135;
-    var _S136 : vec3<f32> = c1_2.xyz / vec3<f32>(c1_2.w);
-    (*t_6).ndc1_0 = _S136;
-    var _S137 : vec3<f32> = c2_0.xyz / vec3<f32>(c2_0.w);
-    (*t_6).ndc2_0 = _S137;
-    var W_1 : f32 = f32(width_5);
-    var H_1 : f32 = f32(height_5);
-    var _S138 : f32 = (_S135.x * 0.5f + 0.5f) * W_1;
-    var _S139 : f32 = (1.0f - (_S135.y * 0.5f + 0.5f)) * H_1;
-    (*t_6).s0_0 = vec3<f32>(_S138, _S139, _S135.z);
-    var _S140 : f32 = (_S136.x * 0.5f + 0.5f) * W_1;
-    var _S141 : f32 = (1.0f - (_S136.y * 0.5f + 0.5f)) * H_1;
-    (*t_6).s1_0 = vec3<f32>(_S140, _S141, _S136.z);
-    var _S142 : f32 = (_S137.x * 0.5f + 0.5f) * W_1;
-    var _S143 : f32 = (1.0f - (_S137.y * 0.5f + 0.5f)) * H_1;
-    (*t_6).s2_0 = vec3<f32>(_S142, _S143, _S137.z);
-    (*t_6).minX_0 = max(0.0f, min(min(_S138, _S140), _S142));
-    (*t_6).maxX_0 = min(W_1 - 1.0f, max(max(_S138, _S140), _S142));
-    (*t_6).minY_0 = max(0.0f, min(min(_S139, _S141), _S143));
-    (*t_6).maxY_0 = min(H_1 - 1.0f, max(max(_S139, _S141), _S143));
-    var _S144 : f32 = edgeFunction_0(vec2<f32>(_S138, _S139), vec2<f32>(_S140, _S141), vec2<f32>(_S142, _S143));
-    (*t_6).area_0 = _S144;
-    return (abs(_S144)) >= 9.99999997475242708e-07f;
+    var _S146 : vec3<f32> = c0_2.xyz / vec3<f32>(_S144);
+    (*t_9).ndc0_0 = _S146;
+    var _S147 : vec3<f32> = c1_2.xyz / vec3<f32>(c1_2.w);
+    (*t_9).ndc1_0 = _S147;
+    var _S148 : vec3<f32> = c2_0.xyz / vec3<f32>(c2_0.w);
+    (*t_9).ndc2_0 = _S148;
+    var W_1 : f32 = f32(width_4);
+    var H_1 : f32 = f32(height_4);
+    var _S149 : f32 = (_S146.x * 0.5f + 0.5f) * W_1;
+    var _S150 : f32 = (1.0f - (_S146.y * 0.5f + 0.5f)) * H_1;
+    (*t_9).s0_0 = vec3<f32>(_S149, _S150, _S146.z);
+    var _S151 : f32 = (_S147.x * 0.5f + 0.5f) * W_1;
+    var _S152 : f32 = (1.0f - (_S147.y * 0.5f + 0.5f)) * H_1;
+    (*t_9).s1_0 = vec3<f32>(_S151, _S152, _S147.z);
+    var _S153 : f32 = (_S148.x * 0.5f + 0.5f) * W_1;
+    var _S154 : f32 = (1.0f - (_S148.y * 0.5f + 0.5f)) * H_1;
+    (*t_9).s2_0 = vec3<f32>(_S153, _S154, _S148.z);
+    (*t_9).minX_0 = max(0.0f, min(min(_S149, _S151), _S153));
+    (*t_9).maxX_0 = min(W_1 - 1.0f, max(max(_S149, _S151), _S153));
+    (*t_9).minY_0 = max(0.0f, min(min(_S150, _S152), _S154));
+    (*t_9).maxY_0 = min(H_1 - 1.0f, max(max(_S150, _S152), _S154));
+    var _S155 : f32 = edgeFunction_0(vec2<f32>(_S149, _S150), vec2<f32>(_S151, _S152), vec2<f32>(_S153, _S154));
+    (*t_9).area_0 = _S155;
+    return (abs(_S155)) >= 9.99999997475242708e-07f;
 }
 
-fn setupTriangle_0( triIdx_3 : u32,  r_2 : ptr<function, Triangle_0>) -> bool
+fn setupTriangle_0( triIdx_3 : u32,  r_0 : ptr<function, Triangle_0>) -> bool
 {
-    var _S145 : vec3<f32> = vec3<f32>(0.0f);
-    var _S146 : VertexSample_0 = VertexSample_x24init_0(_S145, vec3<f32>(0.0f, 0.0f, 1.0f), _S145, vec2<f32>(0.0f), vec4<f32>(1.0f), u32(0), u32(0), u32(0), mat4x4<f32>(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f));
-    (*r_2) = Triangle_x24init_0(_S146, _S146, _S146, ScreenTriangle_x24init_0(_S145, _S145, _S145, _S145, _S145, _S145, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f), _S145, vec4<f32>(0.0f), u32(0));
-    (*r_2).id_1 = primitiveOf_0(triIdx_3);
+    var _S156 : vec3<f32> = vec3<f32>(0.0f);
+    var _S157 : VertexSample_0 = VertexSample_x24init_0(_S156, vec3<f32>(0.0f, 0.0f, 1.0f), _S156, vec2<f32>(0.0f), vec4<f32>(1.0f), u32(0), u32(0), u32(0), mat4x4<f32>(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f));
+    (*r_0) = Triangle_x24init_0(_S157, _S157, _S157, ScreenTriangle_x24init_0(_S156, _S156, _S156, _S156, _S156, _S156, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f), _S156, vec4<f32>(0.0f), u32(0));
+    (*r_0).id_1 = primitiveOf_0(triIdx_3);
     var i_11 : vec3<u32> = triangleIndices_0(triIdx_3);
     var c3_0 : VertexContext_0;
     var c0_3 : VertexContext_0;
-    var _S147 : VertexSample_0 = fetchVertex_0(triIdx_3, i_11.x, &(c0_3));
-    (*r_2).v0_0 = _S147;
+    var _S158 : VertexSample_0 = fetchVertex_0(triIdx_3, i_11.x, &(c0_3));
+    (*r_0).v0_0 = _S158;
     var c1_3 : VertexContext_0;
-    var _S148 : VertexSample_0 = fetchVertex_0(triIdx_3, i_11.y, &(c1_3));
-    (*r_2).v1_0 = _S148;
+    var _S159 : VertexSample_0 = fetchVertex_0(triIdx_3, i_11.y, &(c1_3));
+    (*r_0).v1_0 = _S159;
     var c2_1 : VertexContext_0;
-    var _S149 : VertexSample_0 = fetchVertex_0(triIdx_3, i_11.z, &(c2_1));
-    (*r_2).v2_0 = _S149;
+    var _S160 : VertexSample_0 = fetchVertex_0(triIdx_3, i_11.z, &(c2_1));
+    (*r_0).v2_0 = _S160;
     if((params_0.quads_0) != u32(0))
     {
-        (*r_2).opposite_0 = fetchVertex_0(triIdx_3, indices_0[((triIdx_3 ^ (u32(1)))) * u32(3)], &(c3_0)).color_3;
+        (*r_0).opposite_0 = fetchVertex_0(triIdx_3, indices_0[((triIdx_3 ^ (u32(1)))) * u32(3)], &(c3_0)).color_3;
     }
-    var _S150 : vec4<f32> = projectVertex_0(&(c0_3), (((c0_3.positionMC_0) * (mat4x4<f32>(params_0.mvp_0.data_0[i32(0)][i32(0)], params_0.mvp_0.data_0[i32(1)][i32(0)], params_0.mvp_0.data_0[i32(2)][i32(0)], params_0.mvp_0.data_0[i32(3)][i32(0)], params_0.mvp_0.data_0[i32(0)][i32(1)], params_0.mvp_0.data_0[i32(1)][i32(1)], params_0.mvp_0.data_0[i32(2)][i32(1)], params_0.mvp_0.data_0[i32(3)][i32(1)], params_0.mvp_0.data_0[i32(0)][i32(2)], params_0.mvp_0.data_0[i32(1)][i32(2)], params_0.mvp_0.data_0[i32(2)][i32(2)], params_0.mvp_0.data_0[i32(3)][i32(2)], params_0.mvp_0.data_0[i32(0)][i32(3)], params_0.mvp_0.data_0[i32(1)][i32(3)], params_0.mvp_0.data_0[i32(2)][i32(3)], params_0.mvp_0.data_0[i32(3)][i32(3)])))));
-    var _S151 : vec4<f32> = projectVertex_0(&(c1_3), (((c1_3.positionMC_0) * (mat4x4<f32>(params_0.mvp_0.data_0[i32(0)][i32(0)], params_0.mvp_0.data_0[i32(1)][i32(0)], params_0.mvp_0.data_0[i32(2)][i32(0)], params_0.mvp_0.data_0[i32(3)][i32(0)], params_0.mvp_0.data_0[i32(0)][i32(1)], params_0.mvp_0.data_0[i32(1)][i32(1)], params_0.mvp_0.data_0[i32(2)][i32(1)], params_0.mvp_0.data_0[i32(3)][i32(1)], params_0.mvp_0.data_0[i32(0)][i32(2)], params_0.mvp_0.data_0[i32(1)][i32(2)], params_0.mvp_0.data_0[i32(2)][i32(2)], params_0.mvp_0.data_0[i32(3)][i32(2)], params_0.mvp_0.data_0[i32(0)][i32(3)], params_0.mvp_0.data_0[i32(1)][i32(3)], params_0.mvp_0.data_0[i32(2)][i32(3)], params_0.mvp_0.data_0[i32(3)][i32(3)])))));
-    var _S152 : vec4<f32> = projectVertex_0(&(c2_1), (((c2_1.positionMC_0) * (mat4x4<f32>(params_0.mvp_0.data_0[i32(0)][i32(0)], params_0.mvp_0.data_0[i32(1)][i32(0)], params_0.mvp_0.data_0[i32(2)][i32(0)], params_0.mvp_0.data_0[i32(3)][i32(0)], params_0.mvp_0.data_0[i32(0)][i32(1)], params_0.mvp_0.data_0[i32(1)][i32(1)], params_0.mvp_0.data_0[i32(2)][i32(1)], params_0.mvp_0.data_0[i32(3)][i32(1)], params_0.mvp_0.data_0[i32(0)][i32(2)], params_0.mvp_0.data_0[i32(1)][i32(2)], params_0.mvp_0.data_0[i32(2)][i32(2)], params_0.mvp_0.data_0[i32(3)][i32(2)], params_0.mvp_0.data_0[i32(0)][i32(3)], params_0.mvp_0.data_0[i32(1)][i32(3)], params_0.mvp_0.data_0[i32(2)][i32(3)], params_0.mvp_0.data_0[i32(3)][i32(3)])))));
-    var _S153 : ScreenTriangle_0 = (*r_2).t_4;
-    var _S154 : bool = setupScreenTriangleClip_0(_S150, _S151, _S152, params_0.width_1, params_0.height_1, &(_S153));
-    (*r_2).t_4 = _S153;
-    if(!_S154)
+    var _S161 : vec4<f32> = projectVertex_0(&(c0_3), (((c0_3.positionMC_0) * (mat4x4<f32>(params_0.mvp_0.data_0[i32(0)][i32(0)], params_0.mvp_0.data_0[i32(1)][i32(0)], params_0.mvp_0.data_0[i32(2)][i32(0)], params_0.mvp_0.data_0[i32(3)][i32(0)], params_0.mvp_0.data_0[i32(0)][i32(1)], params_0.mvp_0.data_0[i32(1)][i32(1)], params_0.mvp_0.data_0[i32(2)][i32(1)], params_0.mvp_0.data_0[i32(3)][i32(1)], params_0.mvp_0.data_0[i32(0)][i32(2)], params_0.mvp_0.data_0[i32(1)][i32(2)], params_0.mvp_0.data_0[i32(2)][i32(2)], params_0.mvp_0.data_0[i32(3)][i32(2)], params_0.mvp_0.data_0[i32(0)][i32(3)], params_0.mvp_0.data_0[i32(1)][i32(3)], params_0.mvp_0.data_0[i32(2)][i32(3)], params_0.mvp_0.data_0[i32(3)][i32(3)])))));
+    var _S162 : vec4<f32> = projectVertex_0(&(c1_3), (((c1_3.positionMC_0) * (mat4x4<f32>(params_0.mvp_0.data_0[i32(0)][i32(0)], params_0.mvp_0.data_0[i32(1)][i32(0)], params_0.mvp_0.data_0[i32(2)][i32(0)], params_0.mvp_0.data_0[i32(3)][i32(0)], params_0.mvp_0.data_0[i32(0)][i32(1)], params_0.mvp_0.data_0[i32(1)][i32(1)], params_0.mvp_0.data_0[i32(2)][i32(1)], params_0.mvp_0.data_0[i32(3)][i32(1)], params_0.mvp_0.data_0[i32(0)][i32(2)], params_0.mvp_0.data_0[i32(1)][i32(2)], params_0.mvp_0.data_0[i32(2)][i32(2)], params_0.mvp_0.data_0[i32(3)][i32(2)], params_0.mvp_0.data_0[i32(0)][i32(3)], params_0.mvp_0.data_0[i32(1)][i32(3)], params_0.mvp_0.data_0[i32(2)][i32(3)], params_0.mvp_0.data_0[i32(3)][i32(3)])))));
+    var _S163 : vec4<f32> = projectVertex_0(&(c2_1), (((c2_1.positionMC_0) * (mat4x4<f32>(params_0.mvp_0.data_0[i32(0)][i32(0)], params_0.mvp_0.data_0[i32(1)][i32(0)], params_0.mvp_0.data_0[i32(2)][i32(0)], params_0.mvp_0.data_0[i32(3)][i32(0)], params_0.mvp_0.data_0[i32(0)][i32(1)], params_0.mvp_0.data_0[i32(1)][i32(1)], params_0.mvp_0.data_0[i32(2)][i32(1)], params_0.mvp_0.data_0[i32(3)][i32(1)], params_0.mvp_0.data_0[i32(0)][i32(2)], params_0.mvp_0.data_0[i32(1)][i32(2)], params_0.mvp_0.data_0[i32(2)][i32(2)], params_0.mvp_0.data_0[i32(3)][i32(2)], params_0.mvp_0.data_0[i32(0)][i32(3)], params_0.mvp_0.data_0[i32(1)][i32(3)], params_0.mvp_0.data_0[i32(2)][i32(3)], params_0.mvp_0.data_0[i32(3)][i32(3)])))));
+    var _S164 : ScreenTriangle_0 = (*r_0).t_7;
+    var _S165 : bool = setupScreenTriangleClip_0(_S161, _S162, _S163, params_0.width_1, params_0.height_1, &(_S164));
+    (*r_0).t_7 = _S164;
+    if(!_S165)
     {
         return false;
     }
     if((params_0.hasNormals_0) != u32(0))
     {
-        (*r_2).faceNormal_0 = normalize(((*r_2).v0_0.normal_1 + (*r_2).v1_0.normal_1 + (*r_2).v2_0.normal_1) / vec3<f32>(3.0f));
+        (*r_0).faceNormal_0 = normalize(((*r_0).v0_0.normal_1 + (*r_0).v1_0.normal_1 + (*r_0).v2_0.normal_1) / vec3<f32>(3.0f));
     }
     else
     {
-        (*r_2).faceNormal_0 = normalize(cross((*r_2).v1_0.position_2 - (*r_2).v0_0.position_2, (*r_2).v2_0.position_2 - (*r_2).v0_0.position_2));
+        (*r_0).faceNormal_0 = normalize(cross((*r_0).v1_0.position_2 - (*r_0).v0_0.position_2, (*r_0).v2_0.position_2 - (*r_0).v0_0.position_2));
     }
     return true;
 }
 
-fn barycentric_0( t_7 : ScreenTriangle_0,  px_4 : i32,  py_4 : i32) -> vec3<f32>
+fn barycentric_0( t_10 : ScreenTriangle_0,  px_3 : i32,  py_3 : i32) -> vec3<f32>
 {
-    var p_5 : vec2<f32> = vec2<f32>(f32(px_4) + 0.5f, f32(py_4) + 0.5f);
-    var _S155 : vec2<f32> = t_7.s1_0.xy;
-    var _S156 : vec2<f32> = t_7.s2_0.xy;
-    var _S157 : vec2<f32> = t_7.s0_0.xy;
-    return vec3<f32>(edgeFunction_0(_S155, _S156, p_5) / t_7.area_0, edgeFunction_0(_S156, _S157, p_5) / t_7.area_0, edgeFunction_0(_S157, _S155, p_5) / t_7.area_0);
+    var p_5 : vec2<f32> = vec2<f32>(f32(px_3) + 0.5f, f32(py_3) + 0.5f);
+    var _S166 : vec2<f32> = t_10.s1_0.xy;
+    var _S167 : vec2<f32> = t_10.s2_0.xy;
+    var _S168 : vec2<f32> = t_10.s0_0.xy;
+    return vec3<f32>(edgeFunction_0(_S166, _S167, p_5) / t_10.area_0, edgeFunction_0(_S167, _S168, p_5) / t_10.area_0, edgeFunction_0(_S168, _S166, p_5) / t_10.area_0);
 }
 
 fn covered_1( w_1 : vec3<f32>) -> bool
 {
-    var _S158 : bool;
+    var _S169 : bool;
     if((w_1.x) >= 0.0f)
     {
-        _S158 = (w_1.y) >= 0.0f;
+        _S169 = (w_1.y) >= 0.0f;
     }
     else
     {
-        _S158 = false;
+        _S169 = false;
     }
-    if(_S158)
+    if(_S169)
     {
-        _S158 = (w_1.z) >= 0.0f;
+        _S169 = (w_1.z) >= 0.0f;
     }
     else
     {
-        _S158 = false;
+        _S169 = false;
     }
-    return _S158;
+    return _S169;
 }
 
-fn triangleColor_0( r_3 : Triangle_0,  w_2 : vec3<f32>) -> vec4<f32>
+fn triangleColor_0( r_1 : Triangle_0,  w_2 : vec3<f32>) -> vec4<f32>
 {
-    var _S159 : f32 = w_2.y;
-    var _S160 : f32 = w_2.z;
-    var color_12 : vec4<f32> = r_3.v0_0.color_3 * vec4<f32>(w_2.x) + r_3.v1_0.color_3 * vec4<f32>(_S159) + r_3.v2_0.color_3 * vec4<f32>(_S160);
+    var _S170 : f32 = w_2.y;
+    var _S171 : f32 = w_2.z;
+    var color_12 : vec4<f32> = r_1.v0_0.color_3 * vec4<f32>(w_2.x) + r_1.v1_0.color_3 * vec4<f32>(_S170) + r_1.v2_0.color_3 * vec4<f32>(_S171);
     var color_13 : vec4<f32>;
     if((params_0.quads_0) != u32(0))
     {
-        color_13 = color_12 + vec4<f32>((_S159 * _S160)) * (r_3.v0_0.color_3 - r_3.v1_0.color_3 + r_3.opposite_0 - r_3.v2_0.color_3);
+        color_13 = color_12 + vec4<f32>((_S170 * _S171)) * (r_1.v0_0.color_3 - r_1.v1_0.color_3 + r_1.opposite_0 - r_1.v2_0.color_3);
     }
     else
     {
@@ -1773,27 +1864,27 @@ fn triangleColor_0( r_3 : Triangle_0,  w_2 : vec3<f32>) -> vec4<f32>
     return color_13;
 }
 
-fn interpolateDepth_0( t_8 : ScreenTriangle_0,  w_3 : vec3<f32>) -> f32
+fn interpolateDepth_0( t_11 : ScreenTriangle_0,  w_3 : vec3<f32>) -> f32
 {
-    return w_3.x * t_8.s0_0.z + w_3.y * t_8.s1_0.z + w_3.z * t_8.s2_0.z;
+    return w_3.x * t_11.s0_0.z + w_3.y * t_11.s1_0.z + w_3.z * t_11.s2_0.z;
 }
 
-fn rasterFragment_0( r_4 : Triangle_0,  w_4 : vec3<f32>,  px_5 : i32,  py_5 : i32,  depth_9 : f32) -> FragmentContext_0
+fn rasterFragment_0( r_2 : Triangle_0,  w_4 : vec3<f32>,  px_4 : i32,  py_4 : i32,  depth_9 : f32) -> FragmentContext_0
 {
-    const _S161 : vec4<f32> = vec4<f32>(0.0f, 0.0f, 0.0f, 1.0f);
-    var _S162 : vec3<f32> = vec3<f32>(0.0f);
-    var f_20 : FragmentContext_0 = FragmentContext_x24init_0(_S161, vec3<f32>(0.0f, 0.0f, 1.0f), _S162, vec2<f32>(0.0f), _S162, vec3<f32>(1.0f), _S162, 1.0f, 1.0f, _S161, 0.0f, vec4<u32>(u32(0)), vec4<f32>(0.0f), u32(0), u32(0), true);
-    var _S163 : f32 = w_4.x;
-    var _S164 : f32 = w_4.y;
-    var _S165 : f32 = w_4.z;
-    f_20.positionVC_0 = vec4<f32>(r_4.v0_0.position_2 * vec3<f32>(_S163) + r_4.v1_0.position_2 * vec3<f32>(_S164) + r_4.v2_0.position_2 * vec3<f32>(_S165), 1.0f);
-    f_20.normalVC_0 = r_4.faceNormal_0;
-    f_20.uv_0 = r_4.v0_0.uv_3 * vec2<f32>(_S163) + r_4.v1_0.uv_3 * vec2<f32>(_S164) + r_4.v2_0.uv_3 * vec2<f32>(_S165);
-    f_20.fragCoord_0 = vec4<f32>(f32(px_5) + 0.5f, f32(py_5) + 0.5f, depth_9, 1.0f);
+    const _S172 : vec4<f32> = vec4<f32>(0.0f, 0.0f, 0.0f, 1.0f);
+    var _S173 : vec3<f32> = vec3<f32>(0.0f);
+    var f_20 : FragmentContext_0 = FragmentContext_x24init_0(_S172, vec3<f32>(0.0f, 0.0f, 1.0f), _S173, vec2<f32>(0.0f), _S173, vec3<f32>(1.0f), _S173, 1.0f, 1.0f, _S172, 0.0f, vec4<u32>(u32(0)), vec4<f32>(0.0f), u32(0), u32(0), true);
+    var _S174 : f32 = w_4.x;
+    var _S175 : f32 = w_4.y;
+    var _S176 : f32 = w_4.z;
+    f_20.positionVC_0 = vec4<f32>(r_2.v0_0.position_2 * vec3<f32>(_S174) + r_2.v1_0.position_2 * vec3<f32>(_S175) + r_2.v2_0.position_2 * vec3<f32>(_S176), 1.0f);
+    f_20.normalVC_0 = r_2.faceNormal_0;
+    f_20.uv_0 = r_2.v0_0.uv_3 * vec2<f32>(_S174) + r_2.v1_0.uv_3 * vec2<f32>(_S175) + r_2.v2_0.uv_3 * vec2<f32>(_S176);
+    f_20.fragCoord_0 = vec4<f32>(f32(px_4) + 0.5f, f32(py_4) + 0.5f, depth_9, 1.0f);
     f_20.depth_1 = depth_9;
-    f_20.primitiveId_0 = r_4.id_1;
-    f_20.cellId_0 = r_4.id_1;
-    f_20.frontFacing_0 = (r_4.t_4.area_0) < 0.0f;
+    f_20.primitiveId_0 = r_2.id_1;
+    f_20.cellId_0 = r_2.id_1;
+    f_20.frontFacing_0 = (r_2.t_7.area_0) < 0.0f;
     return f_20;
 }
 
@@ -1811,52 +1902,52 @@ fn depth_main(@builtin(global_invocation_id) gid_0 : vec3<u32>)
     {
         return;
     }
-    var r_5 : Triangle_0;
-    var _S166 : bool = setupTriangle_0(triIdx_4, &(r_5));
-    if(!_S166)
+    var r_3 : Triangle_0;
+    var _S177 : bool = setupTriangle_0(triIdx_4, &(r_3));
+    if(!_S177)
     {
         return;
     }
-    var py_6 : i32 = i32(r_5.t_4.minY_0);
+    var py_5 : i32 = i32(r_3.t_7.minY_0);
     for(;;)
     {
-        if(py_6 <= i32(r_5.t_4.maxY_0))
+        if(py_5 <= i32(r_3.t_7.maxY_0))
         {
         }
         else
         {
             break;
         }
-        var px_6 : i32 = i32(r_5.t_4.minX_0);
+        var px_5 : i32 = i32(r_3.t_7.minX_0);
         for(;;)
         {
-            if(px_6 <= i32(r_5.t_4.maxX_0))
+            if(px_5 <= i32(r_3.t_7.maxX_0))
             {
             }
             else
             {
                 break;
             }
-            var w_5 : vec3<f32> = barycentric_0(r_5.t_4, px_6, py_6);
+            var w_5 : vec3<f32> = barycentric_0(r_3.t_7, px_5, py_5);
             if(!covered_1(w_5))
             {
-                px_6 = px_6 + i32(1);
+                px_5 = px_5 + i32(1);
                 continue;
             }
-            var source_6 : RasterSource_0 = RasterSource_x24init_0(triangleColor_0(r_5, w_5));
-            var f_21 : FragmentContext_0 = rasterFragment_0(r_5, w_5, px_6, py_6, interpolateDepth_0(r_5.t_4, w_5));
+            var source_6 : RasterSource_0 = RasterSource_x24init_0(triangleColor_0(r_3, w_5));
+            var f_21 : FragmentContext_0 = rasterFragment_0(r_3, w_5, px_5, py_5, interpolateDepth_0(r_3.t_7, w_5));
             var s_20 : SurfaceSample_0;
             var depth_10 : f32;
-            var _S167 : bool = fragmentDepth_1(source_6, &(f_21), &(s_20), &(depth_10));
-            if(!_S167)
+            var _S178 : bool = fragmentDepth_1(source_6, &(f_21), &(s_20), &(depth_10));
+            if(!_S178)
             {
-                px_6 = px_6 + i32(1);
+                px_5 = px_5 + i32(1);
                 continue;
             }
-            var _S168 : u32 = atomicMin(&(depthBufI_0[u32(py_6) * params_0.width_1 + u32(px_6)]), depthToU32_0(depth_10));
-            px_6 = px_6 + i32(1);
+            var _S179 : u32 = atomicMin(&(depthBufI_0[u32(py_5) * params_0.width_1 + u32(px_5)]), depthToU32_0(depth_10));
+            px_5 = px_5 + i32(1);
         }
-        py_6 = py_6 + i32(1);
+        py_5 = py_5 + i32(1);
     }
     return;
 }
@@ -1875,66 +1966,66 @@ fn main(@builtin(global_invocation_id) gid_1 : vec3<u32>)
     {
         return;
     }
-    var r_6 : Triangle_0;
-    var _S169 : bool = setupTriangle_0(triIdx_5, &(r_6));
-    if(!_S169)
+    var r_4 : Triangle_0;
+    var _S180 : bool = setupTriangle_0(triIdx_5, &(r_4));
+    if(!_S180)
     {
         return;
     }
-    var py_7 : i32 = i32(r_6.t_4.minY_0);
+    var py_6 : i32 = i32(r_4.t_7.minY_0);
     for(;;)
     {
-        if(py_7 <= i32(r_6.t_4.maxY_0))
+        if(py_6 <= i32(r_4.t_7.maxY_0))
         {
         }
         else
         {
             break;
         }
-        var px_7 : i32 = i32(r_6.t_4.minX_0);
+        var px_6 : i32 = i32(r_4.t_7.minX_0);
         for(;;)
         {
-            if(px_7 <= i32(r_6.t_4.maxX_0))
+            if(px_6 <= i32(r_4.t_7.maxX_0))
             {
             }
             else
             {
                 break;
             }
-            var w_6 : vec3<f32> = barycentric_0(r_6.t_4, px_7, py_7);
+            var w_6 : vec3<f32> = barycentric_0(r_4.t_7, px_6, py_6);
             if(!covered_1(w_6))
             {
-                px_7 = px_7 + i32(1);
+                px_6 = px_6 + i32(1);
                 continue;
             }
-            var source_7 : RasterSource_0 = RasterSource_x24init_0(triangleColor_0(r_6, w_6));
-            var f_22 : FragmentContext_0 = rasterFragment_0(r_6, w_6, px_7, py_7, interpolateDepth_0(r_6.t_4, w_6));
+            var source_7 : RasterSource_0 = RasterSource_x24init_0(triangleColor_0(r_4, w_6));
+            var f_22 : FragmentContext_0 = rasterFragment_0(r_4, w_6, px_6, py_6, interpolateDepth_0(r_4.t_7, w_6));
             var s_21 : SurfaceSample_0;
             var depth_11 : f32;
-            var _S170 : bool = fragmentDepth_1(source_7, &(f_22), &(s_21), &(depth_11));
-            if(!_S170)
+            var _S181 : bool = fragmentDepth_1(source_7, &(f_22), &(s_21), &(depth_11));
+            if(!_S181)
             {
-                px_7 = px_7 + i32(1);
+                px_6 = px_6 + i32(1);
                 continue;
             }
-            var pixIdx_1 : u32 = u32(py_7) * params_0.width_1 + u32(px_7);
-            var _S171 : u32 = depthToU32_0(depth_11);
-            var _S172 : u32 = atomicLoad(&(depthBufI_0[pixIdx_1]));
-            if(_S171 > (_S172 + u32(256)))
+            var pixIdx_1 : u32 = u32(py_6) * params_0.width_1 + u32(px_6);
+            var _S182 : u32 = depthToU32_0(depth_11);
+            var _S183 : u32 = atomicLoad(&(depthBufI_0[pixIdx_1]));
+            if(_S182 > (_S183 + u32(256)))
             {
-                px_7 = px_7 + i32(1);
+                px_6 = px_6 + i32(1);
                 continue;
             }
-            var _S173 : bool = surfaceShade_1(source_7, &(f_22), s_21);
-            if(!_S173)
+            var _S184 : bool = surfaceShade_1(source_7, &(f_22), s_21);
+            if(!_S184)
             {
-                px_7 = px_7 + i32(1);
+                px_6 = px_6 + i32(1);
                 continue;
             }
             colorBuf_0[pixIdx_1] = f_22.color_0;
-            px_7 = px_7 + i32(1);
+            px_6 = px_6 + i32(1);
         }
-        py_7 = py_7 + i32(1);
+        py_6 = py_6 + i32(1);
     }
     return;
 }

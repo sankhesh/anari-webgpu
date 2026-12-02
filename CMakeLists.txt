@@ -97,7 +97,7 @@ if(NOT SlangKit_FOUND)
   set(SLANGKIT_BUILD_TOOLS ON)
   FetchContent_Declare(SlangKit
     GIT_REPOSITORY https://github.com/sankhesh/SlangKit.git
-    GIT_TAG 78a43830325e4cb40150d86f1c5b646827e29e27)
+    GIT_TAG c1e1ab9d84023b4701427b3ac3aaa3251c03e6b6)
   FetchContent_MakeAvailable(SlangKit)
 endif()
 
