@@ -17,10 +17,10 @@ struct ProgramEntry
 };
 
 const ProgramEntry kPrograms[] = {
-    {"clear", {}},
+    {"clear", {"anari_raster_common"}},
     {"raster", {"anari_raster_common"}},
     {"pbr", {"anari_raster_common"}},
-    {"volume", {}},
+    {"volume", {"anari_raster_common"}},
 };
 
 } // namespace

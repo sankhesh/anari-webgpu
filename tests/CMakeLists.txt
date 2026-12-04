@@ -18,6 +18,7 @@ set(TEST_SOURCES
   test_sampler_rendering.cpp
   test_light_rendering.cpp
   test_round_rendering.cpp
+  test_frame_channels.cpp
 )
 
 foreach(test_src ${TEST_SOURCES})

@@ -1,6 +1,7 @@
 // Copyright 2026 The anari-webgpu Authors
 // SPDX-License-Identifier: Apache-2.0
 
+import anari_raster_common;
 import slangkit_volume;
 
 static const uint kExtremesSize = 1024u;
@@ -27,14 +28,17 @@ struct VolumeUniforms
     uint     nearest;
     uint     orthographic;
     uint     cellCount;
+    uint     auxMask;
+    uint     drawId;
+    uint2    auxPad;
 };
 
 [vk::binding(0, 0)]  RWStructuredBuffer<float4>     colorBuf;
 [vk::binding(1, 0)]  RWStructuredBuffer<uint>       depthBuf;
 [vk::binding(2, 0)]  ConstantBuffer<VolumeUniforms> params;
 [vk::binding(3, 0)]  StructuredBuffer<float>        voxels;
-[vk::binding(4, 0)]  StructuredBuffer<float4>       colorTable;
-[vk::binding(5, 0)]  StructuredBuffer<float>        opacityTable;
+[vk::binding(4, 0)]  StructuredBuffer<float>        tables;
+[vk::binding(5, 0)]  RWStructuredBuffer<uint>       auxBuf;
 [vk::binding(6, 0)]  StructuredBuffer<float2>       cells;
 [vk::binding(7, 0)]  StructuredBuffer<float2>       cellRanges;
 [vk::binding(8, 0)]  StructuredBuffer<uint>         surfaceDepth;
@@ -78,12 +82,24 @@ struct FieldSampler : IVolumeSampler
     }
 };
 
+struct Aux : IAuxBuffer
+{
+    void store(uint i, uint value) { auxBuf[i] = value; }
+};
+
+float4 colorEntry(uint i)
+{
+    return float4(tables[i*4u], tables[i*4u+1u], tables[i*4u+2u], tables[i*4u+3u]);
+}
+
+float opacityEntry(uint i) { return tables[params.colorCount*4u + i]; }
+
 float4 colorAt(float t)
 {
     uint  last     = params.colorCount - 1u;
     float position = t * float(last);
     uint  lower    = min(uint(position), last);
-    return lerp(colorTable[lower], colorTable[min(lower + 1u, last)], position - float(lower));
+    return lerp(colorEntry(lower), colorEntry(min(lower + 1u, last)), position - float(lower));
 }
 
 float opacityAt(float t)
@@ -91,7 +107,7 @@ float opacityAt(float t)
     uint  last     = params.opacityCount - 1u;
     float position = t * float(last);
     uint  lower    = min(uint(position), last);
-    return lerp(opacityTable[lower], opacityTable[min(lower + 1u, last)], position - float(lower));
+    return lerp(opacityEntry(lower), opacityEntry(min(lower + 1u, last)), position - float(lower));
 }
 
 struct FieldTransfer : ITransferFunction
@@ -174,8 +190,12 @@ void vol_main(uint3 gid : SV_DispatchThreadID)
     VolumeResult r = marchVolume(FieldSampler(), FieldTransfer(), FieldCells(),
                                  DefaultVolumeHooks(), ray, m);
 
-    float4 entry  = mul(params.viewProjection, float4(origin + ray.tNear * direction, 1.f));
-    depthBuf[pix] = min(depthBuf[pix], asuint(clamp(entry.z / entry.w, 0.f, 1.f)));
+    float4 entry = mul(params.viewProjection, float4(origin + ray.tNear * direction, 1.f));
+    uint   depth = asuint(clamp(entry.z / entry.w, 0.f, 1.f));
+    if (depth < depthBuf[pix]) {
+        depthBuf[pix] = depth;
+        storeAux(Aux(), params.auxMask, pix, 0u, params.drawId, float3(0.f), float3(0.f));
+    }
 
     if (!r.covered)
         return;

@@ -91,6 +91,9 @@ struct Frame : public helium::BaseFrame
       const SlangOverride &slangOverride);
   void reportOnce(ANARIStatusSeverity severity, const std::string &message);
   void writeSample(int x, int y, const PixelSample &s);
+  void writeChannels(int x, int y, const PixelSample &s);
+  void clearChannels();
+  uint32_t auxMask() const;
   uint32_t outputIndex(int x, int y) const;
 
   void render();
@@ -107,10 +110,20 @@ struct Frame : public helium::BaseFrame
 
   anari::DataType m_colorType{ANARI_UNKNOWN};
   anari::DataType m_depthType{ANARI_UNKNOWN};
+  anari::DataType m_primIdType{ANARI_UNKNOWN};
+  anari::DataType m_objIdType{ANARI_UNKNOWN};
+  anari::DataType m_instIdType{ANARI_UNKNOWN};
+  anari::DataType m_normalType{ANARI_UNKNOWN};
+  anari::DataType m_albedoType{ANARI_UNKNOWN};
 
   std::vector<uint8_t> m_pixelBuffer;
   std::vector<float> m_depthBuffer;
   std::vector<float> m_zBuffer;
+  std::vector<uint32_t> m_primIdBuffer;
+  std::vector<uint32_t> m_objIdBuffer;
+  std::vector<uint32_t> m_instIdBuffer;
+  std::vector<uint8_t> m_normalBuffer;
+  std::vector<uint8_t> m_albedoBuffer;
 
   helium::IntrusivePtr<Renderer> m_renderer;
   helium::IntrusivePtr<Camera> m_camera;
@@ -123,6 +136,7 @@ struct Frame : public helium::BaseFrame
 
   WGPUBuffer m_colorStorageBuf{nullptr};
   WGPUBuffer m_depthStorageBuf{nullptr};
+  WGPUBuffer m_auxStorageBuf{nullptr};
   WGPUBuffer m_readbackBuffer{nullptr};
 
   // Clear pass

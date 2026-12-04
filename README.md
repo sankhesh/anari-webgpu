@@ -252,6 +252,23 @@ The GPU path renders with compute passes:
 - Volumes are ray marched afterward, against the surface depth.
 - The color and depth buffers are read back with `MapAsync`.
 
+## Frame channels
+
+Besides `channel.color` and `channel.depth`, a frame can map:
+
+- `channel.primitiveId`, `channel.objectId` and `channel.instanceId`
+  (`UINT32`). A primitive reports its index, or its entry in the geometry's
+  `primitive.id` array when that is set. Surfaces, volumes and instances
+  report their `id`, and a volume's primitive is 0. Pixels that hit nothing,
+  and objects without an `id`, read `0xFFFFFFFF`.
+- `channel.normal` (`FIXED16_VEC3` or `FLOAT32_VEC3`), the world-space
+  shading normal.
+- `channel.albedo` (`UFIXED8_VEC3`, `UFIXED8_RGB_SRGB` or `FLOAT32_VEC3`), the
+  unlit material color.
+
+The color pass writes them next to the color into one extra per-pixel buffer,
+which is sized to the frame only when it asks for one of these channels.
+
 ## Shaders
 
 The device's Slang shaders live in `shaders/`: `clear`, `raster`, `pbr` and

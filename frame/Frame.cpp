@@ -71,6 +71,13 @@ void Frame::commitParameters()
   m_world = getParamObject<World>("world");
   m_colorType = getParam<anari::DataType>("channel.color", ANARI_UNKNOWN);
   m_depthType = getParam<anari::DataType>("channel.depth", ANARI_UNKNOWN);
+  m_primIdType =
+      getParam<anari::DataType>("channel.primitiveId", ANARI_UNKNOWN);
+  m_objIdType = getParam<anari::DataType>("channel.objectId", ANARI_UNKNOWN);
+  m_instIdType =
+      getParam<anari::DataType>("channel.instanceId", ANARI_UNKNOWN);
+  m_normalType = getParam<anari::DataType>("channel.normal", ANARI_UNKNOWN);
+  m_albedoType = getParam<anari::DataType>("channel.albedo", ANARI_UNKNOWN);
   m_size = getParam<uint2>("size", uint2(0u, 0u));
 }
 
@@ -89,6 +96,17 @@ void Frame::finalize()
   m_pixelBuffer.resize(numPixels * m_perPixelBytes);
   m_depthBuffer.resize(m_depthType == ANARI_FLOAT32 ? numPixels : 0);
   m_zBuffer.resize(numPixels);
+  m_primIdBuffer.resize(m_primIdType == ANARI_UINT32 ? numPixels : 0);
+  m_objIdBuffer.resize(m_objIdType == ANARI_UINT32 ? numPixels : 0);
+  m_instIdBuffer.resize(m_instIdType == ANARI_UINT32 ? numPixels : 0);
+  m_normalBuffer.resize(numPixels
+      * (m_normalType == ANARI_FLOAT32_VEC3 ? 12
+              : m_normalType == ANARI_FIXED16_VEC3 ? 6 : 0));
+  m_albedoBuffer.resize(numPixels
+      * (m_albedoType == ANARI_FLOAT32_VEC3 ? 12
+              : m_albedoType == ANARI_UFIXED8_VEC3
+                      || m_albedoType == ANARI_UFIXED8_RGB_SRGB
+                  ? 3 : 0));
 
   m_valid = m_renderer && m_camera && m_camera->isValid() && m_world && m_world->isValid();
 
@@ -230,6 +248,45 @@ static std::optional<slangkit::HostValue> hostValue(const helium::AnariAny &valu
   return std::nullopt;
 }
 
+static constexpr uint32_t kAuxIds = 1, kAuxNormal = 2, kAuxAlbedo = 4;
+
+struct DrawRecord
+{
+  uint32_t objectId;
+  uint32_t instanceId;
+  const Geometry *geometry;
+};
+
+static uint32_t auxNormalOffset(uint32_t mask)
+{
+  return mask & kAuxIds ? 2 : 0;
+}
+
+static uint32_t auxAlbedoOffset(uint32_t mask)
+{
+  return auxNormalOffset(mask) + (mask & kAuxNormal ? 3 : 0);
+}
+
+static uint32_t auxStride(uint32_t mask)
+{
+  return auxAlbedoOffset(mask) + (mask & kAuxAlbedo ? 3 : 0);
+}
+
+static uint64_t auxBytes(uint32_t mask, uint32_t numPixels)
+{
+  return std::max<uint64_t>(
+      uint64_t(numPixels) * auxStride(mask) * sizeof(uint32_t),
+      sizeof(uint32_t));
+}
+
+uint32_t Frame::auxMask() const
+{
+  const bool ids = !m_primIdBuffer.empty() || !m_objIdBuffer.empty()
+      || !m_instIdBuffer.empty();
+  return (ids ? kAuxIds : 0) | (m_normalBuffer.empty() ? 0 : kAuxNormal)
+      | (m_albedoBuffer.empty() ? 0 : kAuxAlbedo);
+}
+
 void Frame::initComputeResources()
 {
   auto *state = deviceState();
@@ -260,9 +317,19 @@ void Frame::initComputeResources()
   {
     WGPUBufferDescriptor desc{};
     desc.nextInChain = nullptr;
+    desc.label = WGPUStringView{"anari_fb_aux", 12};
+    desc.usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc;
+    desc.size = auxBytes(auxMask(), numPixels);
+    desc.mappedAtCreation = false;
+    m_auxStorageBuf = wgpuDeviceCreateBuffer(device, &desc);
+  }
+  {
+    WGPUBufferDescriptor desc{};
+    desc.nextInChain = nullptr;
     desc.label = WGPUStringView{"anari_fb_readback", 17};
     desc.usage = WGPUBufferUsage_CopyDst | WGPUBufferUsage_MapRead;
-    desc.size = numPixels * sizeof(float) * 5;
+    desc.size =
+        numPixels * sizeof(float) * 5 + auxBytes(auxMask(), numPixels);
     desc.mappedAtCreation = false;
     m_readbackBuffer = wgpuDeviceCreateBuffer(device, &desc);
   }
@@ -275,9 +342,9 @@ void Frame::initComputeResources()
       return;
     }
 
-    WGPUBindGroupLayoutEntry entries[3] = {
-        storageEntry(0, false), storageEntry(1, false), uniformEntry(2)};
-    m_clearBGL = makeBGL(device, entries, 3);
+    WGPUBindGroupLayoutEntry entries[4] = {storageEntry(0, false),
+        storageEntry(1, false), uniformEntry(2), storageEntry(3, false)};
+    m_clearBGL = makeBGL(device, entries, 4);
     m_clearPipeline = makePipeline(device, m_clearShader, m_clearBGL,
         "anari_clear_pipeline", "main");
   }
@@ -290,12 +357,12 @@ void Frame::initComputeResources()
       return;
     }
 
-    WGPUBindGroupLayoutEntry entries[9] = {
+    WGPUBindGroupLayoutEntry entries[10] = {
         storageEntry(0, false), storageEntry(1, false), uniformEntry(2),
         storageEntry(3, true), storageEntry(4, true),
         storageEntry(5, true), storageEntry(6, true), storageEntry(7, true),
-        uniformEntry(8)};
-    m_rasterBGL = makeBGL(device, entries, 9);
+        uniformEntry(8), storageEntry(9, false)};
+    m_rasterBGL = makeBGL(device, entries, 10);
     m_rasterPipeline = makePipeline(device, m_rasterShader, m_rasterBGL,
         "anari_raster_pipeline", "main");
     m_rasterDepthPipeline = makePipeline(device, m_rasterShader, m_rasterBGL,
@@ -310,12 +377,12 @@ void Frame::initComputeResources()
       return;
     }
 
-    WGPUBindGroupLayoutEntry entries[9] = {
+    WGPUBindGroupLayoutEntry entries[10] = {
         storageEntry(0, false), storageEntry(1, false), uniformEntry(2),
         storageEntry(3, true), storageEntry(4, true),
         storageEntry(5, true), storageEntry(6, true), storageEntry(7, true),
-        uniformEntry(8)};
-    m_pbrBGL = makeBGL(device, entries, 9);
+        uniformEntry(8), storageEntry(9, false)};
+    m_pbrBGL = makeBGL(device, entries, 10);
     m_pbrPipeline = makePipeline(device, m_pbrShader, m_pbrBGL,
         "anari_pbr_pipeline", "pbr_main");
     m_pbrDepthPipeline = makePipeline(device, m_pbrShader, m_pbrBGL,
@@ -332,7 +399,7 @@ void Frame::initComputeResources()
 
     WGPUBindGroupLayoutEntry volEntries[9] = {storageEntry(0, false),
         storageEntry(1, false), uniformEntry(2), storageEntry(3, true),
-        storageEntry(4, true), storageEntry(5, true), storageEntry(6, true),
+        storageEntry(4, true), storageEntry(5, false), storageEntry(6, true),
         storageEntry(7, true), storageEntry(8, true)};
     m_volumeBGL = makeBGL(device, volEntries, 9);
     m_volumePipeline = makePipeline(device, m_volumeShader, m_volumeBGL,
@@ -538,6 +605,7 @@ void Frame::cleanupComputeResources()
   rel(m_readbackBuffer,  wgpuBufferRelease);
   rel(m_colorStorageBuf, wgpuBufferRelease);
   rel(m_depthStorageBuf, wgpuBufferRelease);
+  rel(m_auxStorageBuf,   wgpuBufferRelease);
 
   rel(m_clearPipeline, wgpuComputePipelineRelease);
   rel(m_clearShader,   wgpuShaderModuleRelease);
@@ -653,6 +721,7 @@ struct VolumeUniforms
   float valueMin, valueScale, baseStep, unitDistance;
   uint32_t width, height, colorCount, opacityCount;
   uint32_t maxSteps, nearest, orthographic, cellCount;
+  uint32_t auxMask, drawId, auxPad[2];
 };
 
 static mat4 volumeTextureToWorld(
@@ -872,6 +941,9 @@ void Frame::render()
       WGPUDevice device = state->wgpuDevice;
       WGPUQueue  queue  = state->wgpuQueue;
       uint32_t numPixels = m_size.x * m_size.y;
+      const uint32_t aux = auxMask();
+      const uint64_t auxSize = auxBytes(aux, numPixels);
+      std::vector<DrawRecord> draws;
 
       auto bgc = m_renderer
           ? m_renderer->background()
@@ -885,23 +957,25 @@ void Frame::render()
 
       {
         struct ClearUniforms {
-          float bgColor[4]; uint32_t width, height, _pad[2];
-        } cp;
+          float bgColor[4]; uint32_t width, height, auxMask, _pad;
+        } cp{};
         cp.bgColor[0] = bgc.x; cp.bgColor[1] = bgc.y;
         cp.bgColor[2] = bgc.z; cp.bgColor[3] = bgc.w;
         cp.width = m_size.x; cp.height = m_size.y;
+        cp.auxMask = aux;
 
         WGPUBuffer ub = uploadUniform(device, queue, &cp, sizeof(cp));
 
-        WGPUBindGroupEntry be[3]{};
+        WGPUBindGroupEntry be[4]{};
         be[0] = {nullptr,0,m_colorStorageBuf,0,numPixels*16ULL};
         be[1] = {nullptr,1,m_depthStorageBuf,0,numPixels*4ULL};
         be[2] = {nullptr,2,ub,0,sizeof(cp)};
+        be[3] = {nullptr,3,m_auxStorageBuf,0,auxSize};
 
         WGPUBindGroupDescriptor bgd{};
         bgd.nextInChain = nullptr;
         bgd.layout = m_clearBGL;
-        bgd.entryCount = 3;
+        bgd.entryCount = 4;
         bgd.entries = be;
         WGPUBindGroup bg = wgpuDeviceCreateBindGroup(device, &bgd);
 
@@ -955,6 +1029,8 @@ void Frame::render()
             const auto *material = surf->material();
             GeometryData data;
             if (!geometryData(surf->geometry(), material, data)) continue;
+            const uint32_t drawId = uint32_t(draws.size());
+            draws.push_back({surf->id(), inst->id(), surf->geometry()});
 
             const uint32_t count = data.count;
             const float *norm = data.normals;
@@ -999,8 +1075,9 @@ void Frame::render()
                 float ambientRadiance; uint32_t numLights, parallel, shape;
                 uint32_t width, height, numPrimitives, hasNormals;
                 uint32_t hasColors; uint32_t alphaMode; float alphaCutoff; uint32_t quads;
+                uint32_t auxMask, drawId, auxPad[2];
                 ImageUniforms image;
-              } pu;
+              } pu{};
 
               copyMatrix(pu.mvp, mvp);
               copyMatrix(pu.modelView, modelView);
@@ -1023,6 +1100,8 @@ void Frame::render()
               pu.alphaMode   = static_cast<uint32_t>(pbrMat->alphaMode());
               pu.alphaCutoff = pbrMat->alphaCutoff();
               pu.quads       = data.quads ? 1 : 0;
+              pu.auxMask     = aux;
+              pu.drawId      = drawId;
               pu.image       = imageUniforms(image);
 
               WGPUBuffer ub = uploadUniform(device, queue, &pu, sizeof(pu));
@@ -1031,7 +1110,7 @@ void Frame::render()
                   {{m_colorStorageBuf, numPixels*16ULL}, {m_depthStorageBuf, numPixels*4ULL},
                    {ub, sizeof(pu)}, {posBuf, posSize}, {normBuf, normSize},
                    {colBuf, colSize}, {idxBuf, idxSize}, {texBuf, texSize},
-                   {lightBuf, lightSize}});
+                   {lightBuf, lightSize}, {m_auxStorageBuf, auxSize}});
 
               const SlangPipelines *sp = pbrMat->slangOverride().active()
                   ? slangPipelines(device, "pbr", m_pbrBGL, "pbr_main", "pbr_depth_main", pbrMat->slangOverride())
@@ -1089,8 +1168,9 @@ void Frame::render()
                 float ambientRadiance; uint32_t numLights, parallel, shape;
                 uint32_t width, height, numPrimitives, hasNormals;
                 uint32_t hasColors, alphaMode; float alphaCutoff; uint32_t quads;
+                uint32_t auxMask, drawId, auxPad[2];
                 ImageUniforms image;
-              } ru;
+              } ru{};
 
               copyMatrix(ru.mvp, mvp);
               copyMatrix(ru.modelView, modelView);
@@ -1107,6 +1187,8 @@ void Frame::render()
               ru.alphaMode = matteMat ? static_cast<uint32_t>(matteMat->alphaMode()) : 0;
               ru.alphaCutoff = matteMat ? matteMat->alphaCutoff() : 0.5f;
               ru.quads = data.quads ? 1 : 0;
+              ru.auxMask = aux;
+              ru.drawId = drawId;
               ru.image = imageUniforms(image);
 
               WGPUBuffer ub = uploadUniform(device, queue, &ru, sizeof(ru));
@@ -1115,7 +1197,7 @@ void Frame::render()
                   {{m_colorStorageBuf, numPixels*16ULL}, {m_depthStorageBuf, numPixels*4ULL},
                    {ub, sizeof(ru)}, {posBuf, posSize}, {normBuf, normSize},
                    {colBuf, colSize}, {idxBuf, idxSize}, {texBuf, texSize},
-                   {lightBuf, lightSize}});
+                   {lightBuf, lightSize}, {m_auxStorageBuf, auxSize}});
 
               const SlangPipelines *sp = matteMat && matteMat->slangOverride().active()
                   ? slangPipelines(device, "raster", m_rasterBGL, "main", "depth_main", matteMat->slangOverride())
@@ -1233,19 +1315,26 @@ void Frame::render()
           vu.nearest = field.nearestFilter() ? 1u : 0u;
           vu.orthographic = volCam.orthographic() ? 1u : 0u;
           vu.cellCount = uint32_t(ranges.size());
+          vu.auxMask = aux;
+          vu.drawId = uint32_t(draws.size());
+          draws.push_back({vol->id(), inst->id(), nullptr});
+
+          std::vector<float> tables(colors.size() * 4 + opacities.size());
+          std::memcpy(
+              tables.data(), colors.data(), colors.size() * sizeof(float4));
+          std::copy(opacities.begin(),
+              opacities.end(),
+              tables.begin() + colors.size() * 4);
 
           const uint64_t voxelBytes = values.size() * sizeof(float);
-          const uint64_t colorBytes = colors.size() * sizeof(float4);
-          const uint64_t opacityBytes = opacities.size() * sizeof(float);
+          const uint64_t tableBytes = tables.size() * sizeof(float);
           const uint64_t cellBytes = ranges.size() * sizeof(float2);
           const uint64_t extremesBytes = extremes.size() * sizeof(float2);
           WGPUBuffer ub = uploadUniform(device, queue, &vu, sizeof(vu));
           WGPUBuffer voxBuf = uploadStorage(
               device, queue, values.data(), voxelBytes, "anari_vol_data");
-          WGPUBuffer colBuf = uploadStorage(
-              device, queue, colors.data(), colorBytes, "anari_vol_color");
-          WGPUBuffer opaBuf = uploadStorage(device, queue, opacities.data(),
-              opacityBytes, "anari_vol_opacity");
+          WGPUBuffer tableBuf = uploadStorage(
+              device, queue, tables.data(), tableBytes, "anari_vol_tables");
           WGPUBuffer rangeBuf = uploadStorage(
               device, queue, ranges.data(), cellBytes, "anari_vol_ranges");
           WGPUBuffer extBuf = uploadStorage(device, queue, extremes.data(),
@@ -1265,8 +1354,8 @@ void Frame::render()
           WGPUBindGroup marchBG = makeBindGroup(device, m_volumeBGL,
               {{m_colorStorageBuf, numPixels * 16ULL},
                   {m_depthStorageBuf, depthBytes}, {ub, sizeof(vu)},
-                  {voxBuf, voxelBytes}, {colBuf, colorBytes},
-                  {opaBuf, opacityBytes}, {cellBuf, cellBytes},
+                  {voxBuf, voxelBytes}, {tableBuf, tableBytes},
+                  {m_auxStorageBuf, auxSize}, {cellBuf, cellBytes},
                   {rangeBuf, cellBytes}, {surfaceDepth, depthBytes}});
 
           WGPUComputePassDescriptor passDesc{};
@@ -1287,7 +1376,7 @@ void Frame::render()
 
           wgpuBindGroupRelease(classifyBG);
           wgpuBindGroupRelease(marchBG);
-          for (WGPUBuffer b : {ub, voxBuf, colBuf, opaBuf, rangeBuf, extBuf, cellBuf})
+          for (WGPUBuffer b : {ub, voxBuf, tableBuf, rangeBuf, extBuf, cellBuf})
             wgpuBufferRelease(b);
         }
       }
@@ -1301,6 +1390,10 @@ void Frame::render()
       if (readDepth)
         wgpuCommandEncoderCopyBufferToBuffer(encoder, m_depthStorageBuf, 0,
             m_readbackBuffer, colorBytes, numPixels * sizeof(float));
+      const uint64_t auxStart = colorBytes + numPixels * sizeof(float);
+      if (aux)
+        wgpuCommandEncoderCopyBufferToBuffer(
+            encoder, m_auxStorageBuf, 0, m_readbackBuffer, auxStart, auxSize);
 
       WGPUCommandBufferDescriptor cbDesc{};
       cbDesc.nextInChain = nullptr;
@@ -1316,7 +1409,8 @@ void Frame::render()
       mci.mode = WGPUCallbackMode_AllowProcessEvents;
       mci.callback = bufferMapCallback;
       mci.userdata1 = &mapCtx;
-      uint64_t rbSize = colorBytes + (readDepth ? numPixels * sizeof(float) : 0);
+      uint64_t rbSize = aux ? auxStart + auxSize
+          : colorBytes + (readDepth ? numPixels * sizeof(float) : 0);
       wgpuBufferMapAsync(m_readbackBuffer, WGPUMapMode_Read, 0, rbSize, mci);
       while (!mapCtx.done) {
 #if !defined(__EMSCRIPTEN__)
@@ -1330,14 +1424,40 @@ void Frame::render()
             m_readbackBuffer, 0, rbSize);
         if (mapped) {
           const float *depth = readDepth ? mapped + numPixels * 4 : nullptr;
+          const uint32_t *auxData = aux
+              ? reinterpret_cast<const uint32_t *>(mapped) + numPixels * 5
+              : nullptr;
+          const uint32_t stride = auxStride(aux);
+          const mat4 viewToWorld = linalg::transpose(m_camera->viewMatrix());
+          auto vec3At = [](const uint32_t *words) {
+            float3 v;
+            std::memcpy(&v, words, sizeof(v));
+            return v;
+          };
           for (uint32_t y = 0; y < m_size.y; y++) {
             for (uint32_t x = 0; x < m_size.x; x++) {
               uint32_t i = y * m_size.x + x;
               float4 c{mapped[i*4], mapped[i*4+1], mapped[i*4+2], mapped[i*4+3]};
+              PixelSample s(c);
               if (depth && depth[i] < 1.f)
-                writeSample(x, y, PixelSample(c, depth[i]));
-              else
-                writeSample(x, y, PixelSample(c));
+                s.depth = depth[i];
+              writeSample(x, y, s);
+              if (!auxData)
+                continue;
+              const uint32_t *px = auxData + size_t(i) * stride;
+              if ((aux & kAuxIds) && px[1] < draws.size()) {
+                const DrawRecord &draw = draws[px[1]];
+                s.primId = draw.geometry
+                    ? draw.geometry->primitiveId(px[0]) : px[0];
+                s.objId = draw.objectId;
+                s.instId = draw.instanceId;
+              }
+              if (aux & kAuxNormal)
+                s.normal = linalg::mul(viewToWorld,
+                    float4(vec3At(px + auxNormalOffset(aux)), 0.f)).xyz();
+              if (aux & kAuxAlbedo)
+                s.albedo = vec3At(px + auxAlbedoOffset(aux));
+              writeChannels(x, y, s);
             }
           }
         }
@@ -1349,6 +1469,7 @@ void Frame::render()
       for (uint32_t y = 0; y < m_size.y; y++)
         for (uint32_t x = 0; x < m_size.x; x++)
           writeSample(x, y, PixelSample(bgc));
+      clearChannels();
       softwareRasterize();
       softwareRaymarchVolume();
     }
@@ -1357,6 +1478,7 @@ void Frame::render()
     for (uint32_t y = 0; y < m_size.y; y++)
       for (uint32_t x = 0; x < m_size.x; x++)
         writeSample(x, y, PixelSample(bgc));
+    clearChannels();
     softwareRasterize();
     softwareRaymarchVolume();
   }
@@ -1568,6 +1690,7 @@ void Frame::softwareRasterize()
   const bool parallel = m_camera->orthographic();
   const std::vector<LightRecord> lights = sceneLights(*m_world, view);
   float ambientRad = m_renderer ? m_renderer->ambientRadiance() : 0.3f;
+  const mat4 viewToWorld = linalg::transpose(view);
 
   std::fill(m_zBuffer.begin(), m_zBuffer.end(),
       std::numeric_limits<float>::max());
@@ -1611,8 +1734,20 @@ void Frame::softwareRasterize()
         return true;
       };
 
+      auto writeFragment = [&](int px, int py, float depth, uint32_t primitive,
+                               float3 N, float3 albedo, float4 fragColor) {
+        PixelSample s(fragColor, depth);
+        s.primId = surf->geometry()->primitiveId(primitive);
+        s.objId = surf->id();
+        s.instId = inst->id();
+        s.normal = linalg::mul(viewToWorld, float4(N, 0.f)).xyz();
+        s.albedo = albedo;
+        writeSample(px, py, s);
+        writeChannels(px, py, s);
+      };
+
       auto shadeFragment = [&](float3 N, float3 P, float4 attr, float2 uv,
-                               float4 &fragColor) {
+                               float4 &fragColor, float3 &albedo) {
         const float3 V = parallel ? float3(0.f, 0.f, 1.f) : linalg::normalize(-P);
         if (image)
           attr = image->eval(attr);
@@ -1624,6 +1759,7 @@ void Frame::softwareRasterize()
           float alpha = roughness * roughness;
 
           float3 baseRGB{bc.x, bc.y, bc.z};
+          albedo = baseRGB;
           float NdotV = std::max(linalg::dot(N,V), 0.0001f);
           auto gSGGX = [&](float NdotX) {
             float r = roughness+1.f, k=(r*r)/8.f;
@@ -1661,6 +1797,7 @@ void Frame::softwareRasterize()
           return true;
         }
         float4 col4 = (matteMat ? matteMat->color() : float4(0.8f,0.8f,0.8f,1.f)) * attr;
+        albedo = col4.xyz();
         float3 radiance(ambientRad);
         for (const LightRecord &light : lights) {
           float3 L;
@@ -1697,9 +1834,12 @@ void Frame::softwareRasterize()
                   || !depthTest(px, py, h.depth))
                 continue;
               float4 fragColor;
-              if (shadeFragment(normalToView(h.normal), toView(h.position),
-                      linalg::lerp(c0, c1, h.u), float2(h.u, 0.f), fragColor))
-                writeSample(px, py, PixelSample(fragColor, h.depth));
+              float3 albedo;
+              const float3 N = normalToView(h.normal);
+              if (shadeFragment(N, toView(h.position),
+                      linalg::lerp(c0, c1, h.u), float2(h.u, 0.f), fragColor,
+                      albedo))
+                writeFragment(px, py, h.depth, i, N, albedo, fragColor);
             }
           }
         }
@@ -1806,8 +1946,10 @@ void Frame::softwareRasterize()
             const float4 attr = c0*w0 + c1*w1 + c2*w2 + w1*w2*cCorner;
 
             float4 fragColor;
-            if (shadeFragment(N, P, attr, uv, fragColor))
-              writeSample(px, py, PixelSample(fragColor, depth));
+            float3 albedo;
+            if (shadeFragment(N, P, attr, uv, fragColor, albedo))
+              writeFragment(px, py, depth, geom->primitiveOf(t), N, albedo,
+                  fragColor);
           }
         }
       }
@@ -1848,6 +1990,8 @@ void Frame::softwareRaymarchVolume()
     }
     return v;
   };
+
+  std::vector<float> nearest = m_zBuffer;
 
   for (auto *inst : m_world->instances()) {
     if (!inst || !inst->group()) continue;
@@ -1910,10 +2054,19 @@ void Frame::softwareRaymarchVolume()
           const float4 entry =
               linalg::mul(vp, float4(origin + tNear * dir, 1.f));
           const uint32_t idx = outputIndex(px, py);
+          const float entryDepth = std::clamp(entry.z / entry.w, 0.f, 1.f);
           float depth = std::numeric_limits<float>::max();
           if (!m_depthBuffer.empty())
-            depth = std::min(
-                m_depthBuffer[idx], std::clamp(entry.z / entry.w, 0.f, 1.f));
+            depth = std::min(m_depthBuffer[idx], entryDepth);
+          float &front = nearest[py * m_size.x + px];
+          if (entryDepth < front) {
+            front = entryDepth;
+            PixelSample ids;
+            ids.primId = 0;
+            ids.objId = vol->id();
+            ids.instId = inst->id();
+            writeChannels(int(px), int(py), ids);
+          }
 
           color = linalg::min(color, float3(1.f));
           alpha = std::min(alpha, 1.f);
@@ -1942,6 +2095,21 @@ void *Frame::map(std::string_view channel,
   } else if (channel == "channel.depth" && !m_depthBuffer.empty()) {
     *pixelType = ANARI_FLOAT32;
     return m_depthBuffer.data();
+  } else if (channel == "channel.primitiveId" && !m_primIdBuffer.empty()) {
+    *pixelType = ANARI_UINT32;
+    return m_primIdBuffer.data();
+  } else if (channel == "channel.objectId" && !m_objIdBuffer.empty()) {
+    *pixelType = ANARI_UINT32;
+    return m_objIdBuffer.data();
+  } else if (channel == "channel.instanceId" && !m_instIdBuffer.empty()) {
+    *pixelType = ANARI_UINT32;
+    return m_instIdBuffer.data();
+  } else if (channel == "channel.normal" && !m_normalBuffer.empty()) {
+    *pixelType = m_normalType;
+    return m_normalBuffer.data();
+  } else if (channel == "channel.albedo" && !m_albedoBuffer.empty()) {
+    *pixelType = m_albedoType;
+    return m_albedoBuffer.data();
   }
   *width = 0; *height = 0; *pixelType = ANARI_UNKNOWN;
   return nullptr;
@@ -1998,6 +2166,43 @@ void Frame::writeSample(int x, int y, const PixelSample &s)
   }
   if (!m_depthBuffer.empty())
     m_depthBuffer[idx] = s.depth;
+}
+
+void Frame::writeChannels(int x, int y, const PixelSample &s)
+{
+  const auto idx = outputIndex(x, y);
+  if (!m_primIdBuffer.empty())
+    m_primIdBuffer[idx] = s.primId;
+  if (!m_objIdBuffer.empty())
+    m_objIdBuffer[idx] = s.objId;
+  if (!m_instIdBuffer.empty())
+    m_instIdBuffer[idx] = s.instId;
+  if (m_normalType == ANARI_FLOAT32_VEC3) {
+    std::memcpy(m_normalBuffer.data() + idx * 12, &s.normal, 12);
+  } else if (m_normalType == ANARI_FIXED16_VEC3) {
+    int16_t n[3];
+    for (int c = 0; c < 3; c++)
+      n[c] = int16_t(std::lround(std::clamp(s.normal[c], -1.f, 1.f) * 32767.f));
+    std::memcpy(m_normalBuffer.data() + idx * 6, n, 6);
+  }
+  if (m_albedoType == ANARI_FLOAT32_VEC3) {
+    std::memcpy(m_albedoBuffer.data() + idx * 12, &s.albedo, 12);
+  } else if (!m_albedoBuffer.empty()) {
+    const float4 a(s.albedo, 1.f);
+    const uint32_t c = m_albedoType == ANARI_UFIXED8_RGB_SRGB
+        ? helium::cvt_color_to_uint32_srgb(a)
+        : helium::cvt_color_to_uint32(a);
+    std::memcpy(m_albedoBuffer.data() + idx * 3, &c, 3);
+  }
+}
+
+void Frame::clearChannels()
+{
+  std::fill(m_primIdBuffer.begin(), m_primIdBuffer.end(), ~0u);
+  std::fill(m_objIdBuffer.begin(), m_objIdBuffer.end(), ~0u);
+  std::fill(m_instIdBuffer.begin(), m_instIdBuffer.end(), ~0u);
+  std::fill(m_normalBuffer.begin(), m_normalBuffer.end(), uint8_t(0));
+  std::fill(m_albedoBuffer.begin(), m_albedoBuffer.end(), uint8_t(0));
 }
 
 } // namespace anari_webgpu

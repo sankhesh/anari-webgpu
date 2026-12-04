@@ -190,6 +190,48 @@ public float3 lightIrradiance(SceneLight l, float3 position, out float3 L)
     return l.emission * (weight / d2);
 }
 
+public static const uint kAuxIds    = 1u;
+public static const uint kAuxNormal = 2u;
+public static const uint kAuxAlbedo = 4u;
+public static const uint kNoId      = 0xffffffffu;
+
+public struct AuxLayout
+{
+    public uint mask = 0u;
+
+    public uint normal() { return (mask & kAuxIds) != 0u ? 2u : 0u; }
+    public uint albedo() { return normal() + ((mask & kAuxNormal) != 0u ? 3u : 0u); }
+    public uint stride() { return albedo() + ((mask & kAuxAlbedo) != 0u ? 3u : 0u); }
+};
+
+public interface IAuxBuffer
+{
+    void store(uint i, uint value);
+}
+
+public void storeAux<T : IAuxBuffer>(T buffer, uint mask, uint pixel, uint primitive, uint draw,
+                                     float3 normal, float3 albedo)
+{
+    AuxLayout layout = { mask };
+    uint      base   = pixel * layout.stride();
+    if ((mask & kAuxIds) != 0u) {
+        buffer.store(base, primitive);
+        buffer.store(base + 1u, draw);
+    }
+    if ((mask & kAuxNormal) != 0u) {
+        uint n = base + layout.normal();
+        buffer.store(n, asuint(normal.x));
+        buffer.store(n + 1u, asuint(normal.y));
+        buffer.store(n + 2u, asuint(normal.z));
+    }
+    if ((mask & kAuxAlbedo) != 0u) {
+        uint a = base + layout.albedo();
+        buffer.store(a, asuint(albedo.x));
+        buffer.store(a + 1u, asuint(albedo.y));
+        buffer.store(a + 2u, asuint(albedo.z));
+    }
+}
+
 public static const uint kShapeTriangles = 0u;
 public static const uint kShapeSphere    = 1u;
 public static const uint kShapeCylinder  = 2u;

@@ -12,6 +12,11 @@ struct PixelSample
 {
   float4 color{0.f, 0.f, 0.f, 1.f};
   float depth{std::numeric_limits<float>::max()};
+  uint32_t primId{~0u};
+  uint32_t objId{~0u};
+  uint32_t instId{~0u};
+  float3 normal{0.f, 0.f, 0.f};
+  float3 albedo{0.f, 0.f, 0.f};
 
   PixelSample() = default;
   PixelSample(float4 c) : color(c) {}

@@ -28,6 +28,9 @@ struct VolumeUniforms_std140_0
     @align(4) nearest_0 : u32,
     @align(8) orthographic_0 : u32,
     @align(4) cellCount_0 : u32,
+    @align(16) auxMask_0 : u32,
+    @align(4) drawId_0 : u32,
+    @align(8) auxPad_0 : vec2<u32>,
 };
 
 @binding(2) @group(0) var<uniform> params_0 : VolumeUniforms_std140_0;
@@ -43,9 +46,9 @@ struct VolumeUniforms_std140_0
 
 @binding(3) @group(0) var<storage, read> voxels_0 : array<f32>;
 
-@binding(4) @group(0) var<storage, read> colorTable_0 : array<vec4<f32>>;
+@binding(4) @group(0) var<storage, read> tables_0 : array<f32>;
 
-@binding(5) @group(0) var<storage, read> opacityTable_0 : array<f32>;
+@binding(5) @group(0) var<storage, read_write> auxBuf_0 : array<u32>;
 
 @binding(6) @group(0) var<storage, read> cells_0 : array<vec2<f32>>;
 
@@ -160,20 +163,31 @@ fn FieldTransfer_normalize_0( component_1 : u32,  value_0 : f32) -> f32
     return clamp((value_0 - params_0.valueMin_0) * params_0.valueScale_0, 0.0f, 1.0f);
 }
 
+fn opacityEntry_0( i_1 : u32) -> f32
+{
+    return tables_0[params_0.colorCount_0 * u32(4) + i_1];
+}
+
 fn opacityAt_0( t_0 : f32) -> f32
 {
     var last_1 : u32 = params_0.opacityCount_0 - u32(1);
     var position_0 : f32 = t_0 * f32(last_1);
     var _S17 : u32 = min(u32(position_0), last_1);
-    return mix(opacityTable_0[_S17], opacityTable_0[min(_S17 + u32(1), last_1)], position_0 - f32(_S17));
+    return mix(opacityEntry_0(_S17), opacityEntry_0(min(_S17 + u32(1), last_1)), position_0 - f32(_S17));
+}
+
+fn colorEntry_0( i_2 : u32) -> vec4<f32>
+{
+    var _S18 : u32 = i_2 * u32(4);
+    return vec4<f32>(tables_0[_S18], tables_0[_S18 + u32(1)], tables_0[_S18 + u32(2)], tables_0[_S18 + u32(3)]);
 }
 
 fn colorAt_0( t_1 : f32) -> vec4<f32>
 {
     var last_2 : u32 = params_0.colorCount_0 - u32(1);
     var position_1 : f32 = t_1 * f32(last_2);
-    var _S18 : u32 = min(u32(position_1), last_2);
-    return mix(colorTable_0[_S18], colorTable_0[min(_S18 + u32(1), last_2)], vec4<f32>((position_1 - f32(_S18))));
+    var _S19 : u32 = min(u32(position_1), last_2);
+    return mix(colorEntry_0(_S19), colorEntry_0(min(_S19 + u32(1), last_2)), vec4<f32>((position_1 - f32(_S19))));
 }
 
 fn FieldTransfer_opacity_0( component_2 : u32,  normalized_0 : f32) -> f32
@@ -191,7 +205,7 @@ fn IVolumeHooks_isoValueCountx24defaultImpl_0() -> u32
     return u32(0);
 }
 
-fn IVolumeHooks_isoValuex24defaultImpl_0( i_1 : u32) -> f32
+fn IVolumeHooks_isoValuex24defaultImpl_0( i_3 : u32) -> f32
 {
     return 0.0f;
 }
@@ -212,57 +226,57 @@ fn isoBoundary_0( index_0 : i32) -> f32
 fn isoIntervalOf_0( value_1 : f32) -> i32
 {
     var index_1 : i32 = i32(0);
-    var i_2 : u32 = u32(0);
+    var i_4 : u32 = u32(0);
     for(;;)
     {
-        if(i_2 < (IVolumeHooks_isoValueCountx24defaultImpl_0()))
+        if(i_4 < (IVolumeHooks_isoValueCountx24defaultImpl_0()))
         {
         }
         else
         {
             break;
         }
-        if(value_1 >= (IVolumeHooks_isoValuex24defaultImpl_0(i_2)))
+        if(value_1 >= (IVolumeHooks_isoValuex24defaultImpl_0(i_4)))
         {
-            index_1 = i32(i_2) + i32(1);
+            index_1 = i32(i_4) + i32(1);
         }
-        i_2 = i_2 + u32(1);
+        i_4 = i_4 + u32(1);
     }
     return index_1;
 }
 
 fn cellCanMove_0( component_4 : u32,  range_0 : vec2<f32>,  maximum_0 : bool,  value_2 : f32,  bound_0 : f32) -> bool
 {
-    var _S19 : f32 = range_0.x;
-    var _S20 : f32 = range_0.y;
-    if(_S19 > _S20)
+    var _S20 : f32 = range_0.x;
+    var _S21 : f32 = range_0.y;
+    if(_S20 > _S21)
     {
         return true;
     }
-    var _S21 : bool;
+    var _S22 : bool;
     if(maximum_0)
     {
-        var _S22 : f32 = FieldTransfer_normalize_0(component_4, _S20);
-        if(_S22 > value_2)
+        var _S23 : f32 = FieldTransfer_normalize_0(component_4, _S21);
+        if(_S23 > value_2)
         {
-            _S21 = _S22 >= bound_0;
+            _S22 = _S23 >= bound_0;
         }
         else
         {
-            _S21 = false;
+            _S22 = false;
         }
-        return _S21;
+        return _S22;
     }
-    var _S23 : f32 = FieldTransfer_normalize_0(component_4, _S19);
-    if(_S23 < value_2)
+    var _S24 : f32 = FieldTransfer_normalize_0(component_4, _S20);
+    if(_S24 < value_2)
     {
-        _S21 = _S23 <= bound_0;
+        _S22 = _S24 <= bound_0;
     }
     else
     {
-        _S21 = false;
+        _S22 = false;
     }
-    return _S21;
+    return _S22;
 }
 
 fn opacityGradient_0( c_3 : vec3<f32>,  texCoord_5 : vec3<f32>,  component_5 : u32) -> vec3<f32>
@@ -297,19 +311,19 @@ fn IVolumeHooks_shadex24defaultImpl_0( color_0 : vec3<f32>,  texCoord_7 : vec3<f
 fn classifyAt_0( c_5 : vec3<f32>,  texCoord_8 : vec3<f32>,  component_8 : u32,  normalized_2 : f32,  normalFromOpacity_0 : bool) -> vec4<f32>
 {
     var value_3 : f32 = clamp(normalized_2, 0.0f, 1.0f);
-    var _S24 : f32 = FieldTransfer_opacity_0(component_8, value_3);
-    var _S25 : vec3<f32> = FieldTransfer_color_0(component_8, value_3);
-    var _S26 : bool;
+    var _S25 : f32 = FieldTransfer_opacity_0(component_8, value_3);
+    var _S26 : vec3<f32> = FieldTransfer_color_0(component_8, value_3);
+    var _S27 : bool;
     if(IVolumeHooks_shadesx24defaultImpl_0())
     {
-        _S26 = _S24 > 0.0f;
+        _S27 = _S25 > 0.0f;
     }
     else
     {
-        _S26 = false;
+        _S27 = false;
     }
     var color_1 : vec3<f32>;
-    if(_S26)
+    if(_S27)
     {
         if(normalFromOpacity_0)
         {
@@ -319,13 +333,13 @@ fn classifyAt_0( c_5 : vec3<f32>,  texCoord_8 : vec3<f32>,  component_8 : u32,  
         {
             color_1 = IVolumeSampler_gradientx24defaultImpl_0(c_5, texCoord_8, component_8);
         }
-        color_1 = IVolumeHooks_shadex24defaultImpl_0(_S25, texCoord_8, color_1);
+        color_1 = IVolumeHooks_shadex24defaultImpl_0(_S26, texCoord_8, color_1);
     }
     else
     {
-        color_1 = _S25;
+        color_1 = _S26;
     }
-    return vec4<f32>(color_1, _S24);
+    return vec4<f32>(color_1, _S25);
 }
 
 struct VolumeRay_0
@@ -353,27 +367,27 @@ fn IVolumeSampler_blockSizex24defaultImpl_0() -> f32
 
 fn VolumeGrid_shift_0( this_3 : VolumeGrid_0) -> vec3<f32>
 {
-    var _S27 : vec3<f32>;
+    var _S28 : vec3<f32>;
     if(this_3.cellData_0)
     {
-        _S27 = vec3<f32>(0.5f);
+        _S28 = vec3<f32>(0.5f);
     }
     else
     {
-        _S27 = vec3<f32>(0.0f);
+        _S28 = vec3<f32>(0.0f);
     }
-    return _S27;
+    return _S28;
 }
 
 fn blockExit_0( g_1 : VolumeGrid_0,  origin_1 : vec3<f32>,  direction_1 : vec3<f32>,  t_2 : f32,  size_0 : f32) -> f32
 {
     var extent_0 : vec3<f32> = VolumeGrid_extent_0(g_1);
     var shift_0 : vec3<f32> = VolumeGrid_shift_0(g_1);
-    var _S28 : vec3<f32> = vec3<f32>(size_0);
-    var block_0 : vec3<f32> = floor(((origin_1 + vec3<f32>(t_2) * direction_1) * extent_0 - shift_0) / _S28);
-    var _S29 : vec3<f32> = vec3<f32>(1.0f);
-    var inverse_0 : vec3<f32> = _S29 / direction_1;
-    var tMax_0 : vec3<f32> = max(((block_0 * _S28 + shift_0) / extent_0 - origin_1) * inverse_0, (((block_0 + _S29) * _S28 + shift_0) / extent_0 - origin_1) * inverse_0);
+    var _S29 : vec3<f32> = vec3<f32>(size_0);
+    var block_0 : vec3<f32> = floor(((origin_1 + vec3<f32>(t_2) * direction_1) * extent_0 - shift_0) / _S29);
+    var _S30 : vec3<f32> = vec3<f32>(1.0f);
+    var inverse_0 : vec3<f32> = _S30 / direction_1;
+    var tMax_0 : vec3<f32> = max(((block_0 * _S29 + shift_0) / extent_0 - origin_1) * inverse_0, (((block_0 + _S30) * _S29 + shift_0) / extent_0 - origin_1) * inverse_0);
     return max(min(min(tMax_0.x, tMax_0.y), tMax_0.z) - t_2, 0.0f);
 }
 
@@ -395,39 +409,39 @@ fn IVolumeSampler_presentx24defaultImpl_0( c_6 : vec3<f32>) -> bool
 
 fn projectionBound_0( ray_0 : VolumeRay_0,  component_9 : u32,  maximum_1 : bool,  tFrom_0 : f32,  tTo_0 : f32,  reach_0 : f32,  start_0 : f32) -> f32
 {
-    var _S30 : VolumeGrid_0 = FieldSampler_grid_0();
-    var _S31 : f32 = FieldCells_cellSize_0();
-    var _S32 : bool;
-    if(_S31 <= 0.0f)
+    var _S31 : VolumeGrid_0 = FieldSampler_grid_0();
+    var _S32 : f32 = FieldCells_cellSize_0();
+    var _S33 : bool;
+    if(_S32 <= 0.0f)
     {
-        _S32 = true;
+        _S33 = true;
     }
     else
     {
-        _S32 = IVolumeHooks_hidesx24defaultImpl_0();
+        _S33 = IVolumeHooks_hidesx24defaultImpl_0();
     }
-    if(_S32)
+    if(_S33)
     {
-        _S32 = true;
+        _S33 = true;
     }
     else
     {
-        _S32 = _S30.cellData_0;
+        _S33 = _S31.cellData_0;
     }
-    if(_S32)
+    if(_S33)
     {
         return start_0;
     }
-    var _S33 : f32 = IVolumeSampler_blockSizex24defaultImpl_0();
-    if(_S33 > 0.0f)
+    var _S34 : f32 = IVolumeSampler_blockSizex24defaultImpl_0();
+    if(_S34 > 0.0f)
     {
-        _S32 = ((((_S33)) % ((_S31)))) != 0.0f;
+        _S33 = ((((_S34)) % ((_S32)))) != 0.0f;
     }
     else
     {
-        _S32 = false;
+        _S33 = false;
     }
-    if(_S32)
+    if(_S33)
     {
         return start_0;
     }
@@ -438,79 +452,79 @@ fn projectionBound_0( ray_0 : VolumeRay_0,  component_9 : u32,  maximum_1 : bool
     {
         if(visited_0 < u32(1024))
         {
-            _S32 = t_3 < tTo_0;
+            _S33 = t_3 < tTo_0;
         }
         else
         {
-            _S32 = false;
+            _S33 = false;
         }
-        if(_S32)
+        if(_S33)
         {
         }
         else
         {
             break;
         }
-        var _S34 : f32 = min(t_3 + blockExit_0(_S30, ray_0.origin_0, ray_0.direction_0, t_3, _S31), tTo_0);
-        if((_S34 - t_3) >= reach_0)
+        var _S35 : f32 = min(t_3 + blockExit_0(_S31, ray_0.origin_0, ray_0.direction_0, t_3, _S32), tTo_0);
+        if((_S35 - t_3) >= reach_0)
         {
-            var texCoord_9 : vec3<f32> = ray_0.origin_0 + vec3<f32>((0.5f * (t_3 + _S34))) * ray_0.direction_0;
-            var _S35 : vec2<f32> = FieldCells_range_0(VolumeGrid_voxelOf_0(_S30, texCoord_9));
-            var _S36 : f32;
+            var texCoord_9 : vec3<f32> = ray_0.origin_0 + vec3<f32>((0.5f * (t_3 + _S35))) * ray_0.direction_0;
+            var _S36 : vec2<f32> = FieldCells_range_0(VolumeGrid_voxelOf_0(_S31, texCoord_9));
+            var _S37 : f32;
             if(maximum_1)
             {
-                _S36 = _S35.x;
+                _S37 = _S36.x;
             }
             else
             {
-                _S36 = _S35.y;
+                _S37 = _S36.y;
             }
-            var _S37 : f32 = FieldTransfer_normalize_0(component_9, _S36);
-            var _S38 : bool;
+            var _S38 : f32 = FieldTransfer_normalize_0(component_9, _S37);
             var _S39 : bool;
-            if((_S35.x) <= (_S35.y))
+            var _S40 : bool;
+            if((_S36.x) <= (_S36.y))
             {
                 if(maximum_1)
                 {
-                    _S38 = _S37 > bound_1;
+                    _S39 = _S38 > bound_1;
                 }
                 else
                 {
-                    _S38 = false;
+                    _S39 = false;
                 }
-                if(_S38)
+                if(_S39)
                 {
-                    _S39 = true;
+                    _S40 = true;
                 }
                 else
                 {
                     if(!maximum_1)
                     {
-                        _S39 = _S37 < bound_1;
+                        _S40 = _S38 < bound_1;
                     }
                     else
                     {
-                        _S39 = false;
+                        _S40 = false;
                     }
                 }
-                _S38 = _S39;
-            }
-            else
-            {
-                _S38 = false;
-            }
-            if(_S38)
-            {
-                _S39 = IVolumeSampler_presentx24defaultImpl_0(FieldSampler_locate_0(texCoord_9));
+                _S39 = _S40;
             }
             else
             {
                 _S39 = false;
             }
-            var bound_2 : f32;
             if(_S39)
             {
-                bound_2 = _S37;
+                _S40 = IVolumeSampler_presentx24defaultImpl_0(FieldSampler_locate_0(texCoord_9));
+            }
+            else
+            {
+                _S40 = false;
+            }
+            var bound_2 : f32;
+            if(_S40)
+            {
+                bound_2 = _S38;
             }
             else
             {
@@ -518,10 +532,10 @@ fn projectionBound_0( ray_0 : VolumeRay_0,  component_9 : u32,  maximum_1 : bool
             }
             bound_1 = bound_2;
         }
-        var _S40 : f32 = _S34 + max(9.99999997475242708e-07f, abs(_S34) * 0.00000999999974738f);
-        var _S41 : u32 = visited_0 + u32(1);
-        t_3 = _S40;
-        visited_0 = _S41;
+        var _S41 : f32 = _S35 + max(9.99999997475242708e-07f, abs(_S35) * 0.00000999999974738f);
+        var _S42 : u32 = visited_0 + u32(1);
+        t_3 = _S41;
+        visited_0 = _S42;
     }
     return bound_1;
 }
@@ -539,6 +553,94 @@ fn ITransferFunction_gradientOpacityx24defaultImpl_0( component_10 : u32,  magni
 fn ITransferFunction_hasGradientOpacityx24defaultImpl_0() -> bool
 {
     return false;
+}
+
+struct AuxLayout_0
+{
+     mask_0 : u32,
+};
+
+fn AuxLayout_x24init_0( mask_1 : u32) -> AuxLayout_0
+{
+    var _S43 : AuxLayout_0;
+    _S43.mask_0 = mask_1;
+    return _S43;
+}
+
+fn AuxLayout_normal_0( this_4 : AuxLayout_0) -> u32
+{
+    var _S44 : u32;
+    if((((this_4.mask_0) & (u32(1)))) != u32(0))
+    {
+        _S44 = u32(2);
+    }
+    else
+    {
+        _S44 = u32(0);
+    }
+    return _S44;
+}
+
+fn AuxLayout_albedo_0( this_5 : AuxLayout_0) -> u32
+{
+    var _S45 : u32 = AuxLayout_normal_0(this_5);
+    var _S46 : u32;
+    if((((this_5.mask_0) & (u32(2)))) != u32(0))
+    {
+        _S46 = u32(3);
+    }
+    else
+    {
+        _S46 = u32(0);
+    }
+    return _S45 + _S46;
+}
+
+fn AuxLayout_stride_0( this_6 : AuxLayout_0) -> u32
+{
+    var _S47 : u32 = AuxLayout_albedo_0(this_6);
+    var _S48 : u32;
+    if((((this_6.mask_0) & (u32(4)))) != u32(0))
+    {
+        _S48 = u32(3);
+    }
+    else
+    {
+        _S48 = u32(0);
+    }
+    return _S47 + _S48;
+}
+
+fn Aux_store_0( i_5 : u32,  value_4 : u32)
+{
+    auxBuf_0[i_5] = value_4;
+    return;
+}
+
+fn storeAux_0( mask_2 : u32,  pixel_0 : u32,  primitive_0 : u32,  draw_0 : u32,  normal_0 : vec3<f32>,  albedo_0 : vec3<f32>)
+{
+    var layout_0 : AuxLayout_0 = AuxLayout_x24init_0(mask_2);
+    var base_0 : u32 = pixel_0 * AuxLayout_stride_0(layout_0);
+    if(((mask_2 & (u32(1)))) != u32(0))
+    {
+        Aux_store_0(base_0, primitive_0);
+        Aux_store_0(base_0 + u32(1), draw_0);
+    }
+    if(((mask_2 & (u32(2)))) != u32(0))
+    {
+        var n_0 : u32 = base_0 + AuxLayout_normal_0(layout_0);
+        Aux_store_0(n_0, (bitcast<u32>((normal_0.x))));
+        Aux_store_0(n_0 + u32(1), (bitcast<u32>((normal_0.y))));
+        Aux_store_0(n_0 + u32(2), (bitcast<u32>((normal_0.z))));
+    }
+    if(((mask_2 & (u32(4)))) != u32(0))
+    {
+        var a_0 : u32 = base_0 + AuxLayout_albedo_0(layout_0);
+        Aux_store_0(a_0, (bitcast<u32>((albedo_0.x))));
+        Aux_store_0(a_0 + u32(1), (bitcast<u32>((albedo_0.y))));
+        Aux_store_0(a_0 + u32(2), (bitcast<u32>((albedo_0.z))));
+    }
+    return;
 }
 
 struct VolumeResult_0
@@ -575,16 +677,16 @@ struct VolumeMarch_0
 
 fn VolumeResult_x24init_0( color_3 : vec4<f32>,  covered_1 : bool,  hit_1 : bool,  tHit_1 : f32,  texCoordHit_1 : vec3<f32>,  visible_1 : bool,  tVisible_1 : f32,  texCoordVisible_1 : vec3<f32>) -> VolumeResult_0
 {
-    var _S42 : VolumeResult_0;
-    _S42.color_2 = color_3;
-    _S42.covered_0 = covered_1;
-    _S42.hit_0 = hit_1;
-    _S42.tHit_0 = tHit_1;
-    _S42.texCoordHit_0 = texCoordHit_1;
-    _S42.visible_0 = visible_1;
-    _S42.tVisible_0 = tVisible_1;
-    _S42.texCoordVisible_0 = texCoordVisible_1;
-    return _S42;
+    var _S49 : VolumeResult_0;
+    _S49.color_2 = color_3;
+    _S49.covered_0 = covered_1;
+    _S49.hit_0 = hit_1;
+    _S49.tHit_0 = tHit_1;
+    _S49.texCoordHit_0 = texCoordHit_1;
+    _S49.visible_0 = visible_1;
+    _S49.tVisible_0 = tVisible_1;
+    _S49.texCoordVisible_0 = texCoordVisible_1;
+    return _S49;
 }
 
 fn FieldCells_cell_0( voxel_3 : vec3<f32>) -> vec2<f32>
@@ -601,33 +703,33 @@ fn advancePast_0( t_4 : f32,  skipTo_0 : f32,  pace_0 : f32,  coarsest_0 : f32) 
 {
     if(pace_0 < 3.39999995214436425e+38f)
     {
-        var _S43 : f32 = max(pace_0, coarsest_0);
-        return t_4 + _S43 * max(1.0f, ceil((skipTo_0 - t_4) / _S43));
+        var _S50 : f32 = max(pace_0, coarsest_0);
+        return t_4 + _S50 * max(1.0f, ceil((skipTo_0 - t_4) / _S50));
     }
     return max(skipTo_0, t_4 + max(9.99999997475242708e-07f, abs(t_4) * 0.00000999999974738f));
 }
 
 fn compositeFrontToBack_0( color_4 : ptr<function, vec3<f32>>,  alpha_0 : ptr<function, f32>,  sampleColor_0 : vec3<f32>,  opacity_0 : f32)
 {
-    var _S44 : f32 = (1.0f - (*alpha_0)) * opacity_0;
-    (*color_4) = (*color_4) + vec3<f32>(_S44) * sampleColor_0;
-    (*alpha_0) = (*alpha_0) + _S44;
+    var _S51 : f32 = (1.0f - (*alpha_0)) * opacity_0;
+    (*color_4) = (*color_4) + vec3<f32>(_S51) * sampleColor_0;
+    (*alpha_0) = (*alpha_0) + _S51;
     return;
 }
 
 fn correctOpacity_0( opacity_1 : f32,  step_2 : f32,  unitDistance_2 : f32,  maxOpacity_1 : f32) -> f32
 {
-    var _S45 : f32 = min(opacity_1, maxOpacity_1);
-    var _S46 : f32;
-    if(_S45 >= 1.0f)
+    var _S52 : f32 = min(opacity_1, maxOpacity_1);
+    var _S53 : f32;
+    if(_S52 >= 1.0f)
     {
-        _S46 = 1.0f;
+        _S53 = 1.0f;
     }
     else
     {
-        _S46 = 1.0f - pow(1.0f - _S45, step_2 / unitDistance_2);
+        _S53 = 1.0f - pow(1.0f - _S52, step_2 / unitDistance_2);
     }
-    return _S46;
+    return _S53;
 }
 
 fn gradientMagnitude_0( gradient_1 : vec3<f32>,  spacing_3 : vec3<f32>) -> f32
@@ -637,20 +739,20 @@ fn gradientMagnitude_0( gradient_1 : vec3<f32>,  spacing_3 : vec3<f32>) -> f32
 
 fn marchVolume_0( ray_1 : VolumeRay_0,  m_0 : VolumeMarch_0) -> VolumeResult_0
 {
-    var value_4 : f32;
-    var _S47 : vec3<f32> = vec3<f32>(0.0f);
-    var r_0 : VolumeResult_0 = VolumeResult_x24init_0(vec4<f32>(0.0f), false, false, 0.0f, _S47, false, 0.0f, _S47);
+    var value_5 : f32;
+    var _S54 : vec3<f32> = vec3<f32>(0.0f);
+    var r_0 : VolumeResult_0 = VolumeResult_x24init_0(vec4<f32>(0.0f), false, false, 0.0f, _S54, false, 0.0f, _S54);
     if((ray_1.tNear_0) >= (ray_1.tFar_0))
     {
         return r_0;
     }
-    var _S48 : VolumeGrid_0 = FieldSampler_grid_0();
+    var _S55 : VolumeGrid_0 = FieldSampler_grid_0();
     var compositing_0 : bool = (m_0.blendMode_0) == u32(0);
     var isosurface_0 : bool = (m_0.blendMode_0) == u32(5);
     var maximum_2 : bool = (m_0.blendMode_0) == u32(1);
     var minimum_0 : bool = (m_0.blendMode_0) == u32(2);
-    var _S49 : f32 = FieldCells_cellSize_0();
-    var useCells_0 : bool = _S49 > 0.0f;
+    var _S56 : f32 = FieldCells_cellSize_0();
+    var useCells_0 : bool = _S56 > 0.0f;
     var adaptive_1 : bool;
     if(m_0.adaptive_0)
     {
@@ -660,26 +762,26 @@ fn marchVolume_0( ray_1 : VolumeRay_0,  m_0 : VolumeMarch_0) -> VolumeResult_0
     {
         adaptive_1 = false;
     }
-    var _S50 : bool;
+    var _S57 : bool;
     if(compositing_0)
     {
-        _S50 = m_0.skipEmpty_0;
+        _S57 = m_0.skipEmpty_0;
     }
     else
     {
-        _S50 = false;
+        _S57 = false;
     }
-    if(_S50)
+    if(_S57)
     {
-        _S50 = useCells_0;
+        _S57 = useCells_0;
     }
     else
     {
-        _S50 = false;
+        _S57 = false;
     }
-    var _S51 : bool = !adaptive_1;
+    var _S58 : bool = !adaptive_1;
     var skipSettled_0 : bool;
-    if(_S51)
+    if(_S58)
     {
         skipSettled_0 = m_0.skipEmpty_0;
     }
@@ -710,65 +812,65 @@ fn marchVolume_0( ray_1 : VolumeRay_0,  m_0 : VolumeMarch_0) -> VolumeResult_0
     {
         skipSettled_0 = false;
     }
-    var _S52 : bool = IVolumeHooks_shadesx24defaultImpl_0();
-    var _S53 : bool = ITransferFunction_hasGradientOpacityx24defaultImpl_0();
+    var _S59 : bool = IVolumeHooks_shadesx24defaultImpl_0();
+    var _S60 : bool = ITransferFunction_hasGradientOpacityx24defaultImpl_0();
     var coarsest_1 : f32 = (ray_1.tFar_0 - ray_1.tNear_0) / f32(max(m_0.maxSteps_1, u32(2)) - u32(1));
-    var color_5 : vec3<f32> = _S47;
+    var color_5 : vec3<f32> = _S54;
     var alpha_1 : f32 = 0.0f;
-    var value_5 : f32;
+    var value_6 : f32;
     if(minimum_0)
     {
-        value_5 = 3.39999995214436425e+38f;
+        value_6 = 3.39999995214436425e+38f;
     }
     else
     {
-        value_5 = -3.39999995214436425e+38f;
+        value_6 = -3.39999995214436425e+38f;
     }
     var bound_3 : f32;
     if(skipSettled_0)
     {
-        bound_3 = projectionBound_0(ray_1, m_0.component_11, maximum_2, ray_1.tNear_0, ray_1.tFar_0, 2.0f * max(coarsest_1, m_0.baseStep_1), value_5);
+        bound_3 = projectionBound_0(ray_1, m_0.component_11, maximum_2, ray_1.tNear_0, ray_1.tFar_0, 2.0f * max(coarsest_1, m_0.baseStep_1), value_6);
     }
     else
     {
-        bound_3 = value_5;
+        bound_3 = value_6;
     }
-    var _S54 : f32 = ray_1.tNear_0 + m_0.jitter_0;
+    var _S61 : f32 = ray_1.tNear_0 + m_0.jitter_0;
     var isoSeen_0 : bool = false;
     var isoInterval_0 : i32 = i32(0);
-    var t_5 : f32 = _S54;
+    var t_5 : f32 = _S61;
     var steps_0 : u32 = u32(0);
     var count_0 : f32 = 0.0f;
     for(;;)
     {
-        var _S55 : bool;
+        var _S62 : bool;
         if(t_5 < (ray_1.tFar_0))
         {
-            _S55 = steps_0 < (m_0.maxSteps_1);
+            _S62 = steps_0 < (m_0.maxSteps_1);
         }
         else
         {
-            _S55 = false;
+            _S62 = false;
         }
-        if(_S55)
+        if(_S62)
         {
         }
         else
         {
             break;
         }
-        var _S56 : u32 = steps_0 + u32(1);
+        var _S63 : u32 = steps_0 + u32(1);
         var texCoord_11 : vec3<f32> = ray_1.origin_0 + vec3<f32>(t_5) * ray_1.direction_0;
-        var voxel_4 : vec3<f32> = VolumeGrid_voxelOf_0(_S48, texCoord_11);
-        var _S57 : vec3<f32> = FieldSampler_locate_0(texCoord_11);
+        var voxel_4 : vec3<f32> = VolumeGrid_voxelOf_0(_S55, texCoord_11);
+        var _S64 : vec3<f32> = FieldSampler_locate_0(texCoord_11);
         var crossed_0 : bool;
         var skipTo_1 : f32;
         var pace_1 : f32;
         var step_3 : f32;
-        if(!IVolumeSampler_presentx24defaultImpl_0(_S57))
+        if(!IVolumeSampler_presentx24defaultImpl_0(_S64))
         {
-            var _S58 : f32 = t_5 + blockExit_0(_S48, ray_1.origin_0, ray_1.direction_0, t_5, IVolumeSampler_blockSizex24defaultImpl_0());
-            if(_S51)
+            var _S65 : f32 = t_5 + blockExit_0(_S55, ray_1.origin_0, ray_1.direction_0, t_5, IVolumeSampler_blockSizex24defaultImpl_0());
+            if(_S58)
             {
                 pace_1 = m_0.baseStep_1;
             }
@@ -776,7 +878,7 @@ fn marchVolume_0( ray_1 : VolumeRay_0,  m_0 : VolumeMarch_0) -> VolumeResult_0
             {
                 pace_1 = 3.39999995214436425e+38f;
             }
-            skipTo_1 = _S58;
+            skipTo_1 = _S65;
             step_3 = m_0.baseStep_1;
         }
         else
@@ -787,24 +889,24 @@ fn marchVolume_0( ray_1 : VolumeRay_0,  m_0 : VolumeMarch_0) -> VolumeResult_0
             }
             else
             {
-                crossed_0 = _S50;
+                crossed_0 = _S57;
             }
-            var _S59 : bool;
+            var _S66 : bool;
             if(crossed_0)
             {
-                var _S60 : vec2<f32> = FieldCells_cell_0(voxel_4);
-                if(_S50)
+                var _S67 : vec2<f32> = FieldCells_cell_0(voxel_4);
+                if(_S57)
                 {
-                    _S59 = (_S60.x) <= (m_0.emptyThreshold_0);
+                    _S66 = (_S67.x) <= (m_0.emptyThreshold_0);
                 }
                 else
                 {
-                    _S59 = false;
+                    _S66 = false;
                 }
-                if(_S59)
+                if(_S66)
                 {
-                    var _S61 : f32 = t_5 + blockExit_0(_S48, ray_1.origin_0, ray_1.direction_0, t_5, _S49);
-                    if(_S51)
+                    var _S68 : f32 = t_5 + blockExit_0(_S55, ray_1.origin_0, ray_1.direction_0, t_5, _S56);
+                    if(_S58)
                     {
                         pace_1 = m_0.baseStep_1;
                     }
@@ -812,38 +914,38 @@ fn marchVolume_0( ray_1 : VolumeRay_0,  m_0 : VolumeMarch_0) -> VolumeResult_0
                     {
                         pace_1 = 3.39999995214436425e+38f;
                     }
-                    skipTo_1 = _S61;
+                    skipTo_1 = _S68;
                     step_3 = m_0.baseStep_1;
                 }
                 else
                 {
                     if(adaptive_1)
                     {
-                        skipTo_1 = adaptiveStep_0(m_0.baseStep_1, _S60.y, m_0.minStepFactor_0, m_0.maxStepFactor_0);
+                        skipTo_1 = adaptiveStep_0(m_0.baseStep_1, _S67.y, m_0.minStepFactor_0, m_0.maxStepFactor_0);
                     }
                     else
                     {
                         skipTo_1 = m_0.baseStep_1;
                     }
-                    var _S62 : f32 = skipTo_1;
+                    var _S69 : f32 = skipTo_1;
                     skipTo_1 = 3.39999995214436425e+38f;
                     pace_1 = 3.39999995214436425e+38f;
-                    step_3 = _S62;
+                    step_3 = _S69;
                 }
             }
             else
             {
                 if(skipSettled_0)
                 {
-                    _S59 = !cellCanMove_0(m_0.component_11, FieldCells_range_0(voxel_4), maximum_2, value_5, bound_3);
+                    _S66 = !cellCanMove_0(m_0.component_11, FieldCells_range_0(voxel_4), maximum_2, value_6, bound_3);
                 }
                 else
                 {
-                    _S59 = false;
+                    _S66 = false;
                 }
-                if(_S59)
+                if(_S66)
                 {
-                    skipTo_1 = t_5 + blockExit_0(_S48, ray_1.origin_0, ray_1.direction_0, t_5, _S49);
+                    skipTo_1 = t_5 + blockExit_0(_S55, ray_1.origin_0, ray_1.direction_0, t_5, _S56);
                     pace_1 = m_0.baseStep_1;
                 }
                 else
@@ -857,82 +959,82 @@ fn marchVolume_0( ray_1 : VolumeRay_0,  m_0 : VolumeMarch_0) -> VolumeResult_0
         if(skipTo_1 < 3.39999995214436425e+38f)
         {
             t_5 = advancePast_0(t_5, skipTo_1, pace_1, coarsest_1);
-            steps_0 = _S56;
+            steps_0 = _S63;
             continue;
         }
-        var _S63 : f32 = max(step_3, coarsest_1);
+        var _S70 : f32 = max(step_3, coarsest_1);
         if(IVolumeHooks_hiddenx24defaultImpl_0(texCoord_11))
         {
-            t_5 = t_5 + _S63;
-            steps_0 = _S56;
+            t_5 = t_5 + _S70;
+            steps_0 = _S63;
             continue;
         }
-        var _S64 : vec4<f32> = FieldSampler_sample_0(_S57);
-        var _S65 : f32 = FieldTransfer_normalize_0(m_0.component_11, _S64[m_0.component_11]);
+        var _S71 : vec4<f32> = FieldSampler_sample_0(_S64);
+        var _S72 : f32 = FieldTransfer_normalize_0(m_0.component_11, _S71[m_0.component_11]);
         var crossing_0 : f32;
         if(isosurface_0)
         {
             if(!isoSeen_0)
             {
-                var _S66 : i32 = isoIntervalOf_0(_S64[m_0.component_11]);
+                var _S73 : i32 = isoIntervalOf_0(_S71[m_0.component_11]);
                 isoSeen_0 = true;
-                isoInterval_0 = _S66;
+                isoInterval_0 = _S73;
             }
             else
             {
                 var interval_0 : i32 = clamp(isoInterval_0, i32(0), i32(IVolumeHooks_isoValueCountx24defaultImpl_0()));
-                var _S67 : f32 = isoBoundary_0(interval_0);
-                var _S68 : bool = (_S64[m_0.component_11]) < _S67;
+                var _S74 : f32 = isoBoundary_0(interval_0);
+                var _S75 : bool = (_S71[m_0.component_11]) < _S74;
                 var interval_1 : i32;
-                if(_S68)
+                if(_S75)
                 {
                     var interval_2 : i32 = interval_0 - i32(1);
-                    value_4 = _S67;
+                    value_5 = _S74;
                     interval_1 = interval_2;
                 }
                 else
                 {
-                    value_4 = 0.0f;
+                    value_5 = 0.0f;
                     interval_1 = interval_0;
                 }
-                var _S69 : i32 = interval_1 + i32(1);
-                var _S70 : f32 = isoBoundary_0(_S69);
+                var _S76 : i32 = interval_1 + i32(1);
+                var _S77 : f32 = isoBoundary_0(_S76);
                 var interval_3 : i32;
-                if((_S64[m_0.component_11]) > _S70)
+                if((_S71[m_0.component_11]) > _S77)
                 {
                     crossed_0 = true;
-                    crossing_0 = _S70;
-                    interval_3 = _S69;
+                    crossing_0 = _S77;
+                    interval_3 = _S76;
                 }
                 else
                 {
-                    crossed_0 = _S68;
-                    crossing_0 = value_4;
+                    crossed_0 = _S75;
+                    crossing_0 = value_5;
                     interval_3 = interval_1;
                 }
                 if(crossed_0)
                 {
-                    var _S71 : vec4<f32> = classifyAt_0(_S57, texCoord_11, m_0.component_11, FieldTransfer_normalize_0(m_0.component_11, crossing_0), m_0.normalFromOpacity_1);
-                    compositeFrontToBack_0(&(color_5), &(alpha_1), _S71.xyz, _S71.w);
+                    var _S78 : vec4<f32> = classifyAt_0(_S64, texCoord_11, m_0.component_11, FieldTransfer_normalize_0(m_0.component_11, crossing_0), m_0.normalFromOpacity_1);
+                    compositeFrontToBack_0(&(color_5), &(alpha_1), _S78.xyz, _S78.w);
                 }
                 isoInterval_0 = interval_3;
             }
-            t_5 = t_5 + _S63;
-            steps_0 = _S56;
+            t_5 = t_5 + _S70;
+            steps_0 = _S63;
             continue;
         }
         if(!compositing_0)
         {
             if(maximum_2)
             {
-                value_4 = max(value_5, _S65);
+                value_5 = max(value_6, _S72);
                 crossing_0 = count_0;
             }
             else
             {
                 if(minimum_0)
                 {
-                    value_4 = min(value_5, _S65);
+                    value_5 = min(value_6, _S72);
                     crossing_0 = count_0;
                 }
                 else
@@ -943,9 +1045,9 @@ fn marchVolume_0( ray_1 : VolumeRay_0,  m_0 : VolumeMarch_0) -> VolumeResult_0
                     }
                     else
                     {
-                        if((_S64[m_0.component_11]) >= (m_0.averageMinimum_0))
+                        if((_S71[m_0.component_11]) >= (m_0.averageMinimum_0))
                         {
-                            crossed_0 = (_S64[m_0.component_11]) <= (m_0.averageMaximum_0);
+                            crossed_0 = (_S71[m_0.component_11]) <= (m_0.averageMaximum_0);
                         }
                         else
                         {
@@ -956,84 +1058,84 @@ fn marchVolume_0( ray_1 : VolumeRay_0,  m_0 : VolumeMarch_0) -> VolumeResult_0
                     {
                         if(count_0 == 0.0f)
                         {
-                            value_4 = 0.0f;
+                            value_5 = 0.0f;
                         }
                         else
                         {
-                            value_4 = value_5;
+                            value_5 = value_6;
                         }
                         var count_1 : f32 = count_0 + 1.0f;
-                        value_4 = value_4 + FieldTransfer_opacity_0(m_0.component_11, _S65) * _S65;
+                        value_5 = value_5 + FieldTransfer_opacity_0(m_0.component_11, _S72) * _S72;
                         crossing_0 = count_1;
                     }
                     else
                     {
-                        value_4 = value_5;
+                        value_5 = value_6;
                         crossing_0 = count_0;
                     }
                 }
             }
-            t_5 = t_5 + _S63;
-            steps_0 = _S56;
-            value_5 = value_4;
+            t_5 = t_5 + _S70;
+            steps_0 = _S63;
+            value_6 = value_5;
             count_0 = crossing_0;
             continue;
         }
-        var _S72 : f32 = FieldTransfer_opacity_0(m_0.component_11, _S65);
+        var _S79 : f32 = FieldTransfer_opacity_0(m_0.component_11, _S72);
         var gradient_2 : vec3<f32>;
-        if(_S72 > 0.0f)
+        if(_S79 > 0.0f)
         {
-            if(_S52)
+            if(_S59)
             {
                 crossed_0 = true;
             }
             else
             {
-                crossed_0 = _S53;
+                crossed_0 = _S60;
             }
             if(crossed_0)
             {
-                gradient_2 = IVolumeSampler_gradientx24defaultImpl_0(_S57, texCoord_11, m_0.component_11);
+                gradient_2 = IVolumeSampler_gradientx24defaultImpl_0(_S64, texCoord_11, m_0.component_11);
             }
             else
             {
-                gradient_2 = _S47;
+                gradient_2 = _S54;
             }
-            var opacity_2 : f32 = correctOpacity_0(_S72, _S63, m_0.unitDistance_1, m_0.maxOpacity_0);
-            if(_S53)
+            var opacity_2 : f32 = correctOpacity_0(_S79, _S70, m_0.unitDistance_1, m_0.maxOpacity_0);
+            if(_S60)
             {
-                value_4 = opacity_2 * ITransferFunction_gradientOpacityx24defaultImpl_0(m_0.component_11, gradientMagnitude_0(gradient_2, _S48.spacing_1));
+                value_5 = opacity_2 * ITransferFunction_gradientOpacityx24defaultImpl_0(m_0.component_11, gradientMagnitude_0(gradient_2, _S55.spacing_1));
             }
             else
             {
-                value_4 = opacity_2;
+                value_5 = opacity_2;
             }
-            value_4 = clamp(value_4, 0.0f, 1.0f);
+            value_5 = clamp(value_5, 0.0f, 1.0f);
         }
         else
         {
-            gradient_2 = _S47;
-            value_4 = _S72;
+            gradient_2 = _S54;
+            value_5 = _S79;
         }
-        if(value_4 > 0.0f)
+        if(value_5 > 0.0f)
         {
-            var _S73 : vec3<f32> = FieldTransfer_color_0(m_0.component_11, _S65);
+            var _S80 : vec3<f32> = FieldTransfer_color_0(m_0.component_11, _S72);
             var sampleColor_1 : vec3<f32>;
-            if(_S52)
+            if(_S59)
             {
                 if(m_0.normalFromOpacity_1)
                 {
-                    sampleColor_1 = opacityGradient_0(_S57, texCoord_11, m_0.component_11);
+                    sampleColor_1 = opacityGradient_0(_S64, texCoord_11, m_0.component_11);
                 }
                 else
                 {
                     sampleColor_1 = gradient_2;
                 }
-                sampleColor_1 = IVolumeHooks_shadex24defaultImpl_0(_S73, texCoord_11, sampleColor_1);
+                sampleColor_1 = IVolumeHooks_shadex24defaultImpl_0(_S80, texCoord_11, sampleColor_1);
             }
             else
             {
-                sampleColor_1 = _S73;
+                sampleColor_1 = _S80;
             }
             if(!r_0.hit_0)
             {
@@ -1041,7 +1143,7 @@ fn marchVolume_0( ray_1 : VolumeRay_0,  m_0 : VolumeMarch_0) -> VolumeResult_0
                 r_0.tHit_0 = t_5;
                 r_0.texCoordHit_0 = texCoord_11;
             }
-            compositeFrontToBack_0(&(color_5), &(alpha_1), sampleColor_1, value_4);
+            compositeFrontToBack_0(&(color_5), &(alpha_1), sampleColor_1, value_5);
             if(!r_0.visible_0)
             {
                 crossed_0 = alpha_1 > 0.0117647061124444f;
@@ -1061,8 +1163,8 @@ fn marchVolume_0( ray_1 : VolumeRay_0,  m_0 : VolumeMarch_0) -> VolumeResult_0
                 break;
             }
         }
-        t_5 = t_5 + _S63;
-        steps_0 = _S56;
+        t_5 = t_5 + _S70;
+        steps_0 = _S63;
     }
     if(maximum_2)
     {
@@ -1074,21 +1176,21 @@ fn marchVolume_0( ray_1 : VolumeRay_0,  m_0 : VolumeMarch_0) -> VolumeResult_0
     }
     if(adaptive_1)
     {
-        if(value_5 <= -3.39999995214436425e+38f)
+        if(value_6 <= -3.39999995214436425e+38f)
         {
             adaptive_1 = true;
         }
         else
         {
-            adaptive_1 = value_5 >= 3.39999995214436425e+38f;
+            adaptive_1 = value_6 >= 3.39999995214436425e+38f;
         }
         if(adaptive_1)
         {
             return r_0;
         }
-        var v_1 : f32 = clamp(value_5, 0.0f, 1.0f);
-        var _S74 : f32 = FieldTransfer_opacity_0(m_0.component_11, v_1);
-        r_0.color_2 = vec4<f32>(FieldTransfer_color_0(m_0.component_11, v_1) * vec3<f32>(_S74), _S74);
+        var v_1 : f32 = clamp(value_6, 0.0f, 1.0f);
+        var _S81 : f32 = FieldTransfer_opacity_0(m_0.component_11, v_1);
+        r_0.color_2 = vec4<f32>(FieldTransfer_color_0(m_0.component_11, v_1) * vec3<f32>(_S81), _S81);
         r_0.covered_0 = true;
         return r_0;
     }
@@ -1108,13 +1210,13 @@ fn marchVolume_0( ray_1 : VolumeRay_0,  m_0 : VolumeMarch_0) -> VolumeResult_0
         }
         if((m_0.blendMode_0) == u32(3))
         {
-            value_4 = value_5 / count_0;
+            value_5 = value_6 / count_0;
         }
         else
         {
-            value_4 = value_5;
+            value_5 = value_6;
         }
-        r_0.color_2 = vec4<f32>(vec3<f32>(clamp(value_4, 0.0f, 1.0f)), 1.0f);
+        r_0.color_2 = vec4<f32>(vec3<f32>(clamp(value_5, 0.0f, 1.0f)), 1.0f);
         r_0.covered_0 = true;
         return r_0;
     }
@@ -1131,10 +1233,10 @@ fn marchVolume_0( ray_1 : VolumeRay_0,  m_0 : VolumeMarch_0) -> VolumeResult_0
     return r_0;
 }
 
-fn firstbithigh_0( value_6 : u32) -> u32
+fn firstbithigh_0( value_7 : u32) -> u32
 {
-    var _S75 : u32 = firstLeadingBit(value_6);
-    return _S75;
+    var _S82 : u32 = firstLeadingBit(value_7);
+    return _S82;
 }
 
 fn ExtremesTable_extremes_0( function_0 : u32,  level_0 : u32,  entry_0 : u32) -> vec2<f32>
@@ -1147,44 +1249,44 @@ fn classifyCell_0( function_1 : u32,  tableSize_0 : u32,  range_1 : vec2<f32>,  
     var low_0 : f32 = clamp((range_1.x - rangeMin_0) * rangeScale_0, 0.0f, 1.0f);
     var high_0 : f32 = clamp((range_1.y - rangeMin_0) * rangeScale_0, 0.0f, 1.0f);
     var lastEntry_0 : u32 = tableSize_0 - u32(1);
-    var _S76 : f32 = f32(tableSize_0);
-    var _S77 : u32 = min(u32(floor(max(low_0 * _S76 - 0.5f, 0.0f))), lastEntry_0);
-    var last_3 : u32 = clamp(u32(ceil(max(high_0 * _S76 - 0.5f, 0.0f))), _S77, lastEntry_0);
-    var level_1 : u32 = firstbithigh_0(last_3 - _S77 + u32(1));
-    var _S78 : vec2<f32> = ExtremesTable_extremes_0(function_1, level_1, _S77);
-    var _S79 : vec2<f32> = ExtremesTable_extremes_0(function_1, level_1, last_3 + u32(1) - ((u32(1) << (level_1))));
-    var _S80 : f32 = max(_S78.y, _S79.y);
-    return vec2<f32>(_S80, clamp(4.0f * max(high_0 - low_0, _S80 - min(_S78.x, _S79.x)), 0.0f, 1.0f));
+    var _S83 : f32 = f32(tableSize_0);
+    var _S84 : u32 = min(u32(floor(max(low_0 * _S83 - 0.5f, 0.0f))), lastEntry_0);
+    var last_3 : u32 = clamp(u32(ceil(max(high_0 * _S83 - 0.5f, 0.0f))), _S84, lastEntry_0);
+    var level_1 : u32 = firstbithigh_0(last_3 - _S84 + u32(1));
+    var _S85 : vec2<f32> = ExtremesTable_extremes_0(function_1, level_1, _S84);
+    var _S86 : vec2<f32> = ExtremesTable_extremes_0(function_1, level_1, last_3 + u32(1) - ((u32(1) << (level_1))));
+    var _S87 : f32 = max(_S85.y, _S86.y);
+    return vec2<f32>(_S87, clamp(4.0f * max(high_0 - low_0, _S87 - min(_S85.x, _S86.x)), 0.0f, 1.0f));
 }
 
 @compute
 @workgroup_size(64, 1, 1)
 fn vol_classify(@builtin(global_invocation_id) gid_0 : vec3<u32>)
 {
-    var i_3 : u32 = gid_0.y * u32(65536) + gid_0.x;
-    if(i_3 >= (params_0.cellCount_0))
+    var i_6 : u32 = gid_0.y * u32(65536) + gid_0.x;
+    if(i_6 >= (params_0.cellCount_0))
     {
         return;
     }
-    var range_2 : vec2<f32> = cellRanges_0[i_3];
-    var _S81 : vec2<f32>;
+    var range_2 : vec2<f32> = cellRanges_0[i_6];
+    var _S88 : vec2<f32>;
     if((range_2.x) > (range_2.y))
     {
-        _S81 = vec2<f32>(1.0f);
+        _S88 = vec2<f32>(1.0f);
     }
     else
     {
         if((params_0.valueScale_0) < 0.0f)
         {
-            _S81 = range_2.yx;
+            _S88 = range_2.yx;
         }
         else
         {
-            _S81 = range_2;
+            _S88 = range_2;
         }
-        _S81 = classifyCell_0(u32(0), u32(1024), _S81, params_0.valueMin_0, params_0.valueScale_0);
+        _S88 = classifyCell_0(u32(0), u32(1024), _S88, params_0.valueMin_0, params_0.valueScale_0);
     }
-    classified_0[i_3] = _S81;
+    classified_0[i_6] = _S88;
     return;
 }
 
@@ -1196,12 +1298,12 @@ fn unproject_0( inverseViewProjection_1 : mat4x4<f32>,  ndc_0 : vec2<f32>,  dept
 
 fn VolumeRay_x24init_0( origin_2 : vec3<f32>,  direction_2 : vec3<f32>,  tNear_1 : f32,  tFar_1 : f32) -> VolumeRay_0
 {
-    var _S82 : VolumeRay_0;
-    _S82.origin_0 = origin_2;
-    _S82.direction_0 = direction_2;
-    _S82.tNear_0 = tNear_1;
-    _S82.tFar_0 = tFar_1;
-    return _S82;
+    var _S89 : VolumeRay_0;
+    _S89.origin_0 = origin_2;
+    _S89.direction_0 = direction_2;
+    _S89.tNear_0 = tNear_1;
+    _S89.tFar_0 = tFar_1;
+    return _S89;
 }
 
 fn intersectUnitBox_0( origin_3 : vec3<f32>,  direction_3 : vec3<f32>) -> vec2<f32>
@@ -1217,11 +1319,11 @@ fn intersectUnitBox_0( origin_3 : vec3<f32>,  direction_3 : vec3<f32>) -> vec2<f
 fn volumeRay_0( worldToTexture_1 : mat4x4<f32>,  origin_4 : vec3<f32>,  direction_4 : vec3<f32>,  tLimit_0 : f32) -> VolumeRay_0
 {
     var r_1 : VolumeRay_0 = VolumeRay_x24init_0(vec3<f32>(0.0f), vec3<f32>(0.0f, 0.0f, 1.0f), 0.0f, 0.0f);
-    var _S83 : vec3<f32> = (((vec4<f32>(origin_4, 1.0f)) * (worldToTexture_1))).xyz;
-    r_1.origin_0 = _S83;
-    var _S84 : vec3<f32> = (((vec4<f32>(direction_4, 0.0f)) * (worldToTexture_1))).xyz;
-    r_1.direction_0 = _S84;
-    var span_0 : vec2<f32> = intersectUnitBox_0(_S83, _S84);
+    var _S90 : vec3<f32> = (((vec4<f32>(origin_4, 1.0f)) * (worldToTexture_1))).xyz;
+    r_1.origin_0 = _S90;
+    var _S91 : vec3<f32> = (((vec4<f32>(direction_4, 0.0f)) * (worldToTexture_1))).xyz;
+    r_1.direction_0 = _S91;
+    var span_0 : vec2<f32> = intersectUnitBox_0(_S90, _S91);
     r_1.tNear_0 = max(span_0.x, 0.0f);
     r_1.tFar_0 = min(span_0.y, tLimit_0);
     return r_1;
@@ -1229,24 +1331,24 @@ fn volumeRay_0( worldToTexture_1 : mat4x4<f32>,  origin_4 : vec3<f32>,  directio
 
 fn VolumeMarch_x24init_0( blendMode_1 : u32,  component_12 : u32,  baseStep_3 : f32,  unitDistance_3 : f32,  maxOpacity_2 : f32,  maxSteps_2 : u32,  jitter_1 : f32,  adaptive_2 : bool,  minStepFactor_2 : f32,  maxStepFactor_2 : f32,  skipEmpty_1 : bool,  emptyThreshold_1 : f32,  normalFromOpacity_2 : bool,  averageMinimum_1 : f32,  averageMaximum_1 : f32,  opaqueAlpha_1 : f32) -> VolumeMarch_0
 {
-    var _S85 : VolumeMarch_0;
-    _S85.blendMode_0 = blendMode_1;
-    _S85.component_11 = component_12;
-    _S85.baseStep_1 = baseStep_3;
-    _S85.unitDistance_1 = unitDistance_3;
-    _S85.maxOpacity_0 = maxOpacity_2;
-    _S85.maxSteps_1 = maxSteps_2;
-    _S85.jitter_0 = jitter_1;
-    _S85.adaptive_0 = adaptive_2;
-    _S85.minStepFactor_0 = minStepFactor_2;
-    _S85.maxStepFactor_0 = maxStepFactor_2;
-    _S85.skipEmpty_0 = skipEmpty_1;
-    _S85.emptyThreshold_0 = emptyThreshold_1;
-    _S85.normalFromOpacity_1 = normalFromOpacity_2;
-    _S85.averageMinimum_0 = averageMinimum_1;
-    _S85.averageMaximum_0 = averageMaximum_1;
-    _S85.opaqueAlpha_0 = opaqueAlpha_1;
-    return _S85;
+    var _S92 : VolumeMarch_0;
+    _S92.blendMode_0 = blendMode_1;
+    _S92.component_11 = component_12;
+    _S92.baseStep_1 = baseStep_3;
+    _S92.unitDistance_1 = unitDistance_3;
+    _S92.maxOpacity_0 = maxOpacity_2;
+    _S92.maxSteps_1 = maxSteps_2;
+    _S92.jitter_0 = jitter_1;
+    _S92.adaptive_0 = adaptive_2;
+    _S92.minStepFactor_0 = minStepFactor_2;
+    _S92.maxStepFactor_0 = maxStepFactor_2;
+    _S92.skipEmpty_0 = skipEmpty_1;
+    _S92.emptyThreshold_0 = emptyThreshold_1;
+    _S92.normalFromOpacity_1 = normalFromOpacity_2;
+    _S92.averageMinimum_0 = averageMinimum_1;
+    _S92.averageMaximum_0 = averageMaximum_1;
+    _S92.opaqueAlpha_0 = opaqueAlpha_1;
+    return _S92;
 }
 
 @compute
@@ -1294,16 +1396,22 @@ fn vol_main(@builtin(global_invocation_id) gid_1 : vec3<u32>)
     m_1.maxSteps_1 = params_0.maxSteps_0;
     m_1.skipEmpty_0 = true;
     m_1.jitter_0 = 0.5f * params_0.baseStep_0;
-    var _S86 : VolumeResult_0 = marchVolume_0(ray_2, m_1);
+    var _S93 : VolumeResult_0 = marchVolume_0(ray_2, m_1);
     var entry_1 : vec4<f32> = (((vec4<f32>(origin_5 + vec3<f32>(ray_2.tNear_0) * direction_5, 1.0f)) * (mat4x4<f32>(params_0.viewProjection_0.data_0[i32(0)][i32(0)], params_0.viewProjection_0.data_0[i32(1)][i32(0)], params_0.viewProjection_0.data_0[i32(2)][i32(0)], params_0.viewProjection_0.data_0[i32(3)][i32(0)], params_0.viewProjection_0.data_0[i32(0)][i32(1)], params_0.viewProjection_0.data_0[i32(1)][i32(1)], params_0.viewProjection_0.data_0[i32(2)][i32(1)], params_0.viewProjection_0.data_0[i32(3)][i32(1)], params_0.viewProjection_0.data_0[i32(0)][i32(2)], params_0.viewProjection_0.data_0[i32(1)][i32(2)], params_0.viewProjection_0.data_0[i32(2)][i32(2)], params_0.viewProjection_0.data_0[i32(3)][i32(2)], params_0.viewProjection_0.data_0[i32(0)][i32(3)], params_0.viewProjection_0.data_0[i32(1)][i32(3)], params_0.viewProjection_0.data_0[i32(2)][i32(3)], params_0.viewProjection_0.data_0[i32(3)][i32(3)]))));
-    depthBuf_0[pix_0] = min(depthBuf_0[pix_0], (bitcast<u32>((clamp(entry_1.z / entry_1.w, 0.0f, 1.0f)))));
-    if(!_S86.covered_0)
+    var depth_1 : u32 = (bitcast<u32>((clamp(entry_1.z / entry_1.w, 0.0f, 1.0f))));
+    if(depth_1 < depthBuf_0[pix_0])
+    {
+        depthBuf_0[pix_0] = depth_1;
+        var _S94 : vec3<f32> = vec3<f32>(0.0f);
+        storeAux_0(params_0.auxMask_0, pix_0, u32(0), params_0.drawId_0, _S94, _S94);
+    }
+    if(!_S93.covered_0)
     {
         return;
     }
-    var a_0 : f32 = _S86.color_2.w;
-    var _S87 : f32 = 1.0f - a_0;
-    colorBuf_0[pix_0] = vec4<f32>(_S86.color_2.xyz + colorBuf_0[pix_0].xyz * vec3<f32>(_S87), a_0 + colorBuf_0[pix_0].w * _S87);
+    var a_1 : f32 = _S93.color_2.w;
+    var _S95 : f32 = 1.0f - a_1;
+    colorBuf_0[pix_0] = vec4<f32>(_S93.color_2.xyz + colorBuf_0[pix_0].xyz * vec3<f32>(_S95), a_1 + colorBuf_0[pix_0].w * _S95);
     return;
 }
 

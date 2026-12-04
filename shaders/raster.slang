@@ -37,6 +37,9 @@ struct RasterUniforms
     uint     alphaMode;
     float    alphaCutoff;
     uint     quads;
+    uint     auxMask;
+    uint     drawId;
+    uint2    auxPad;
     ImageParams image;
 };
 
@@ -49,6 +52,7 @@ struct RasterUniforms
 [vk::binding(6, 0)] StructuredBuffer<uint>           indices;
 [vk::binding(7, 0)] StructuredBuffer<float4>         texels;
 [vk::binding(8, 0)] ConstantBuffer<SceneLights>      sceneLights;
+[vk::binding(9, 0)] RWStructuredBuffer<uint>         auxBuf;
 ParameterBlock<Shading<M, L, N, O, V>>               shading;
 ParameterBlock<HookBlock<H>>                         hookBlock;
 
@@ -59,6 +63,11 @@ float4 getColor(uint i)    { return float4(colors[i*4u],    colors[i*4u+1u],    
 struct Texels : ITexels
 {
     float4 texel(uint i) { return texels[i]; }
+};
+
+struct Aux : IAuxBuffer
+{
+    void store(uint i, uint value) { auxBuf[i] = value; }
 };
 
 uint3 triangleIndices(uint triIdx)
@@ -250,9 +259,11 @@ void roundPass(uint idx, bool depthPass)
             }
             if (depthToU32(depth) > depthBufI[pixIdx].load() + kDepthTolerance)
                 continue;
+            float3 albedo = f.diffuseColor;
             if (!surfaceShade(shading, hookBlock.hooks, source, f, s))
                 continue;
             colorBuf[pixIdx] = f.color;
+            storeAux(Aux(), params.auxMask, pixIdx, f.primitiveId, params.drawId, s.normal, albedo);
         }
     }
 }
@@ -320,9 +331,11 @@ void main(uint3 gid : SV_DispatchThreadID)
             uint pixIdx = uint(py)*params.width + uint(px);
             if (depthToU32(depth) > depthBufI[pixIdx].load() + kDepthTolerance)
                 continue;
+            float3 albedo = f.diffuseColor;
             if (!surfaceShade(shading, hookBlock.hooks, source, f, s))
                 continue;
             colorBuf[pixIdx] = f.color;
+            storeAux(Aux(), params.auxMask, pixIdx, f.primitiveId, params.drawId, s.normal, albedo);
         }
     }
 }
