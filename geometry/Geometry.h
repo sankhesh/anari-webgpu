@@ -17,6 +17,11 @@ struct Geometry : public Object
   ~Geometry() override = default;
   static Geometry *createInstance(
       std::string_view subtype, WebGPUDeviceGlobalState *s);
+
+  uint32_t primitiveId(uint32_t primitive) const;
+
+ protected:
+  helium::IntrusivePtr<Array1D> m_primitive_id;
 };
 
 struct TriangleGeometry : public Geometry

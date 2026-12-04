@@ -28,6 +28,17 @@ Geometry *Geometry::createInstance(
   return (Geometry *)new UnknownObject(ANARI_GEOMETRY, s);
 }
 
+uint32_t Geometry::primitiveId(uint32_t primitive) const
+{
+  if (!m_primitive_id || primitive >= m_primitive_id->totalSize())
+    return primitive;
+  if (m_primitive_id->elementType() == ANARI_UINT32)
+    return m_primitive_id->beginAs<uint32_t>()[primitive];
+  if (m_primitive_id->elementType() == ANARI_UINT64)
+    return uint32_t(m_primitive_id->beginAs<uint64_t>()[primitive]);
+  return primitive;
+}
+
 // TriangleGeometry ///////////////////////////////////////////////////////////
 
 static const char *kAttributeNames[5] = {
@@ -47,6 +58,7 @@ void TriangleGeometry::commitParameters()
     m_primitive_attributes[i] = getParamObject<Array1D>("primitive." + name);
   }
   m_index = getParamObject<Array1D>("primitive.index");
+  m_primitive_id = getParamObject<Array1D>("primitive.id");
 
   if (!m_vertex_position) {
     reportMessage(ANARI_SEVERITY_WARNING,
@@ -169,6 +181,7 @@ void RoundGeometry::commitParameters()
   m_primitive_radius = getParamObject<Array1D>("primitive.radius");
   m_vertex_cap = getParamObject<Array1D>("vertex.cap");
   m_index = getParamObject<Array1D>("primitive.index");
+  m_primitive_id = getParamObject<Array1D>("primitive.id");
   m_radius = getParam<float>("radius", 1.f);
   m_caps = getParamString("caps", "none");
   for (int i = 0; i < 5; i++) {
