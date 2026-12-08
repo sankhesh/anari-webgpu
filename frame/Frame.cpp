@@ -110,15 +110,7 @@ void Frame::finalize()
 
   m_valid = m_renderer && m_camera && m_camera->isValid() && m_world && m_world->isValid();
 
-  cleanupComputeResources();
-
-  rel(m_volumePipeline, wgpuComputePipelineRelease);
-  rel(m_volumeClassifyPipeline, wgpuComputePipelineRelease);
-  rel(m_volumeShader,   wgpuShaderModuleRelease);
-  rel(m_volumeBGL,      wgpuBindGroupLayoutRelease);
-  rel(m_volumeClassifyBGL, wgpuBindGroupLayoutRelease);
-
-  m_gpuResourcesInitialized = false;
+  releaseFrameBuffers();
 }
 
 // ---------------------------------------------------------------------------
@@ -295,6 +287,7 @@ void Frame::initComputeResources()
 
   WGPUDevice device = state->wgpuDevice;
   uint32_t numPixels = m_size.x * m_size.y;
+  releaseFrameBuffers();
 
   {
     WGPUBufferDescriptor desc{};
@@ -334,11 +327,20 @@ void Frame::initComputeResources()
     m_readbackBuffer = wgpuDeviceCreateBuffer(device, &desc);
   }
 
+  if (!m_pipelinesReady)
+    initPipelines();
+  m_gpuResourcesInitialized = m_pipelinesReady;
+}
+
+void Frame::initPipelines()
+{
+  WGPUDevice device = deviceState()->wgpuDevice;
+  releasePipelines();
+
   {
     m_clearShader = createBuiltinShader(device, "clear");
     if (!m_clearShader) {
       reportMessage(ANARI_SEVERITY_ERROR, "Failed to compile clear shader");
-      m_gpuResourcesInitialized = false;
       return;
     }
 
@@ -353,7 +355,6 @@ void Frame::initComputeResources()
     m_rasterShader = createBuiltinShader(device, "raster");
     if (!m_rasterShader) {
       reportMessage(ANARI_SEVERITY_ERROR, "Failed to compile raster shader");
-      m_gpuResourcesInitialized = false;
       return;
     }
 
@@ -373,7 +374,6 @@ void Frame::initComputeResources()
     m_pbrShader = createBuiltinShader(device, "pbr");
     if (!m_pbrShader) {
       reportMessage(ANARI_SEVERITY_ERROR, "Failed to compile PBR shader");
-      m_gpuResourcesInitialized = false;
       return;
     }
 
@@ -393,7 +393,6 @@ void Frame::initComputeResources()
     m_volumeShader = createBuiltinShader(device, "volume");
     if (!m_volumeShader) {
       reportMessage(ANARI_SEVERITY_ERROR, "Failed to compile volume shader");
-      m_gpuResourcesInitialized = false;
       return;
     }
 
@@ -412,7 +411,7 @@ void Frame::initComputeResources()
         m_volumeClassifyBGL, "anari_volume_classify_pipeline", "vol_classify");
   }
 
-  m_gpuResourcesInitialized = true;
+  m_pipelinesReady = true;
 }
 
 WGPUShaderModule Frame::createBuiltinShader(WGPUDevice device, const char *name)
@@ -600,13 +599,17 @@ std::vector<uint8_t> Frame::packSlangParameters(
   return data;
 }
 
-void Frame::cleanupComputeResources()
+void Frame::releaseFrameBuffers()
 {
   rel(m_readbackBuffer,  wgpuBufferRelease);
   rel(m_colorStorageBuf, wgpuBufferRelease);
   rel(m_depthStorageBuf, wgpuBufferRelease);
   rel(m_auxStorageBuf,   wgpuBufferRelease);
+  m_gpuResourcesInitialized = false;
+}
 
+void Frame::releasePipelines()
+{
   rel(m_clearPipeline, wgpuComputePipelineRelease);
   rel(m_clearShader,   wgpuShaderModuleRelease);
   rel(m_clearBGL,      wgpuBindGroupLayoutRelease);
@@ -621,6 +624,12 @@ void Frame::cleanupComputeResources()
   rel(m_pbrShader,        wgpuShaderModuleRelease);
   rel(m_pbrBGL,           wgpuBindGroupLayoutRelease);
 
+  rel(m_volumePipeline,         wgpuComputePipelineRelease);
+  rel(m_volumeClassifyPipeline, wgpuComputePipelineRelease);
+  rel(m_volumeShader,           wgpuShaderModuleRelease);
+  rel(m_volumeBGL,              wgpuBindGroupLayoutRelease);
+  rel(m_volumeClassifyBGL,      wgpuBindGroupLayoutRelease);
+
   for (auto &entry : m_slangPipelines) {
     SlangPipelines &p = entry.second;
     rel(p.color,         wgpuComputePipelineRelease);
@@ -632,8 +641,13 @@ void Frame::cleanupComputeResources()
       rel(layout, wgpuBindGroupLayoutRelease);
   }
   m_slangPipelines.clear();
+  m_pipelinesReady = false;
+}
 
-  m_gpuResourcesInitialized = false;
+void Frame::cleanupComputeResources()
+{
+  releaseFrameBuffers();
+  releasePipelines();
 }
 
 bool Frame::getProperty(const std::string_view &name,

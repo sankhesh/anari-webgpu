@@ -59,6 +59,9 @@ struct Frame : public helium::BaseFrame
 
  private:
   void initComputeResources();
+  void initPipelines();
+  void releaseFrameBuffers();
+  void releasePipelines();
   void cleanupComputeResources();
   WGPUShaderModule createBuiltinShader(WGPUDevice device, const char *name);
 
@@ -164,6 +167,7 @@ struct Frame : public helium::BaseFrame
   std::set<std::string> m_reportedMessages;
 
   bool m_gpuResourcesInitialized{false};
+  bool m_pipelinesReady{false};
 };
 
 } // namespace anari_webgpu
