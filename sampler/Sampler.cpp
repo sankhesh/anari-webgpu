@@ -190,6 +190,19 @@ std::vector<float4> ImageSampler::texels() const
   return t;
 }
 
+CacheKey ImageSampler::texelKey() const
+{
+  CacheKey key;
+  key.addCommit(this);
+  key.addData(m_image.ptr);
+  return key;
+}
+
+SamplerBuffers &ImageSampler::buffers() const
+{
+  return m_buffers;
+}
+
 // TransformSampler ///////////////////////////////////////////////////////////
 
 TransformSampler::TransformSampler(WebGPUDeviceGlobalState *s) : Sampler(s) {}
@@ -240,6 +253,14 @@ float4 PrimitiveSampler::at(uint32_t primitive) const
   const uint64_t i = std::min<uint64_t>(primitive + m_offset, m_array->size() - 1);
   return readAsAttributeValueFlat(
       m_array->begin(), m_array->elementType(), size_t(i));
+}
+
+CacheKey PrimitiveSampler::key() const
+{
+  CacheKey key;
+  key.addCommit(this);
+  key.addData(m_array.ptr);
+  return key;
 }
 
 } // namespace anari_webgpu

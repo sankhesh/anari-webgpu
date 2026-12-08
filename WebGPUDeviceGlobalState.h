@@ -33,6 +33,8 @@ struct WebGPUDeviceGlobalState : public helium::BaseGlobalDeviceState
   bool ownsDevice{true};
   bool ownsQueue{true};
 
+  uint64_t uploadedBytes{0};
+
   helium::tasking::TaskQueue taskQueue{64};
   RenderingSemaphore renderingSemaphore;
 

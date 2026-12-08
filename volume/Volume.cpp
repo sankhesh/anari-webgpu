@@ -28,7 +28,7 @@ uint32_t Volume::id() const
 }
 
 TransferFunction1DVolume::TransferFunction1DVolume(WebGPUDeviceGlobalState *s)
-    : Volume(s)
+    : Volume(s), m_colorData(this), m_opacityData(this)
 {}
 
 void TransferFunction1DVolume::commitParameters()
@@ -181,6 +181,11 @@ std::vector<float2> TransferFunction1DVolume::opacityExtremes() const
     }
   }
   return table;
+}
+
+VolumeBuffers &TransferFunction1DVolume::buffers() const
+{
+  return m_buffers;
 }
 
 } // namespace anari_webgpu

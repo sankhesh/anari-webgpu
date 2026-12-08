@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "GpuCache.h"
 #include "Object.h"
 #include "array/Array3D.h"
 
@@ -16,6 +17,13 @@ struct SpatialField : public Object
   virtual ~SpatialField() = default;
   static SpatialField *createInstance(
       std::string_view subtype, WebGPUDeviceGlobalState *d);
+};
+
+struct FieldBuffers
+{
+  CachedBuffer voxels;
+  CachedBuffer ranges;
+  CacheKey key;
 };
 
 struct StructuredRegularField : public SpatialField
@@ -40,11 +48,12 @@ struct StructuredRegularField : public SpatialField
   const std::vector<float> &values() const;
   uint3 cellDims() const;
   const std::vector<float2> &cellRanges() const;
+  FieldBuffers &buffers() const;
 
  private:
   float valueAt(uint32_t x, uint32_t y, uint32_t z) const;
 
-  helium::IntrusivePtr<Array3D> m_data;
+  helium::ChangeObserverPtr<Array3D> m_data;
   float3 m_origin{0.f, 0.f, 0.f};
   float3 m_spacing{1.f, 1.f, 1.f};
   uint3 m_dims{0u, 0u, 0u};
@@ -52,6 +61,7 @@ struct StructuredRegularField : public SpatialField
   std::vector<float> m_values;
   uint3 m_cellDims{0u, 0u, 0u};
   std::vector<float2> m_cellRanges;
+  mutable FieldBuffers m_buffers;
 };
 
 } // namespace anari_webgpu

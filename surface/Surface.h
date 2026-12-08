@@ -8,6 +8,13 @@
 
 namespace anari_webgpu {
 
+struct SurfaceBuffers
+{
+  CachedBuffer colors;
+  CacheKey key;
+  bool perPrimitive{false};
+};
+
 struct Surface : public Object
 {
   Surface(WebGPUDeviceGlobalState *s);
@@ -20,11 +27,13 @@ struct Surface : public Object
   const Material *material() const;
 
   bool isValid() const override;
+  SurfaceBuffers &buffers() const;
 
  private:
   uint32_t m_id{~0u};
   helium::IntrusivePtr<Geometry> m_geometry;
   helium::IntrusivePtr<Material> m_material;
+  mutable SurfaceBuffers m_buffers;
 };
 
 } // namespace anari_webgpu

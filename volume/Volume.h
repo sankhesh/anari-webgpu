@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "GpuCache.h"
 #include "Object.h"
 #include "array/Array1D.h"
 #include "spatial_field/SpatialField.h"
@@ -23,6 +24,14 @@ struct Volume : public Object
 
  private:
   uint32_t m_id{~0u};
+};
+
+struct VolumeBuffers
+{
+  CachedBuffer tables;
+  CachedBuffer extremes;
+  CachedBuffer cells;
+  CacheKey key;
 };
 
 struct TransferFunction1DVolume : public Volume
@@ -47,17 +56,19 @@ struct TransferFunction1DVolume : public Volume
   const std::vector<float4> &colors() const;
   const std::vector<float> &opacities() const;
   std::vector<float2> opacityExtremes() const;
+  VolumeBuffers &buffers() const;
 
  private:
   helium::IntrusivePtr<SpatialField> m_field;
-  helium::IntrusivePtr<Array1D> m_colorData;
-  helium::IntrusivePtr<Array1D> m_opacityData;
+  helium::ChangeObserverPtr<Array1D> m_colorData;
+  helium::ChangeObserverPtr<Array1D> m_opacityData;
   float4 m_uniformColor{1.f, 1.f, 1.f, 1.f};
   float m_uniformOpacity{1.f};
   float2 m_valueRange{0.f, 1.f};
   float m_unitDistance{1.f};
   std::vector<float4> m_colors;
   std::vector<float> m_opacities;
+  mutable VolumeBuffers m_buffers;
 };
 
 } // namespace anari_webgpu

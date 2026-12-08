@@ -93,6 +93,7 @@ struct Frame : public helium::BaseFrame
       const SlangPipelines *p,
       const SlangOverride &slangOverride);
   void reportOnce(ANARIStatusSeverity severity, const std::string &message);
+  WGPUBuffer uniformBuffer(const void *data, uint64_t size);
   void writeSample(int x, int y, const PixelSample &s);
   void writeChannels(int x, int y, const PixelSample &s);
   void clearChannels();
@@ -133,6 +134,7 @@ struct Frame : public helium::BaseFrame
   helium::IntrusivePtr<World> m_world;
 
   float m_duration{0.f};
+  uint64_t m_uploadedBytes{0};
   helium::tasking::Future m_future;
 
   slangkit::Compiler m_slangCompiler;
@@ -141,6 +143,15 @@ struct Frame : public helium::BaseFrame
   WGPUBuffer m_depthStorageBuf{nullptr};
   WGPUBuffer m_auxStorageBuf{nullptr};
   WGPUBuffer m_readbackBuffer{nullptr};
+  CachedBuffer m_defaultBuf;
+  CachedBuffer m_surfaceDepthBuf;
+
+  struct UniformPool
+  {
+    std::vector<WGPUBuffer> buffers;
+    size_t used{0};
+  };
+  std::map<uint64_t, UniformPool> m_uniformPools;
 
   // Clear pass
   WGPUComputePipeline m_clearPipeline{nullptr};

@@ -22,7 +22,7 @@ SpatialField *SpatialField::createInstance(
 }
 
 StructuredRegularField::StructuredRegularField(WebGPUDeviceGlobalState *s)
-    : SpatialField(s)
+    : SpatialField(s), m_data(this)
 {}
 
 void StructuredRegularField::commitParameters()
@@ -162,6 +162,11 @@ uint3 StructuredRegularField::dims() const
 float3 StructuredRegularField::worldMin() const
 {
   return m_origin;
+}
+
+FieldBuffers &StructuredRegularField::buffers() const
+{
+  return m_buffers;
 }
 
 float3 StructuredRegularField::worldMax() const

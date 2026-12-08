@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "GpuCache.h"
 #include "Object.h"
 #include "array/Array1D.h"
 // std
@@ -10,6 +11,15 @@
 #include <vector>
 
 namespace anari_webgpu {
+
+struct GeometryBuffers
+{
+  CachedBuffer positions;
+  CachedBuffer normals;
+  CachedBuffer indices;
+  CacheKey key;
+  uint32_t count{0};
+};
 
 struct Geometry : public Object
 {
@@ -19,9 +29,13 @@ struct Geometry : public Object
       std::string_view subtype, WebGPUDeviceGlobalState *s);
 
   uint32_t primitiveId(uint32_t primitive) const;
+  GeometryBuffers &buffers() const;
 
  protected:
   helium::IntrusivePtr<Array1D> m_primitive_id;
+
+ private:
+  mutable GeometryBuffers m_buffers;
 };
 
 struct TriangleGeometry : public Geometry
@@ -40,6 +54,8 @@ struct TriangleGeometry : public Geometry
   uint32_t numTriangles() const;
   uint32_t primitiveOf(uint32_t triangle) const;
   bool quads() const;
+  CacheKey shapeKey() const;
+  CacheKey attributeKey(const std::string &name) const;
 
  private:
   uint32_t m_corners{3};
@@ -83,6 +99,8 @@ struct RoundGeometry : public Geometry
   std::vector<uint32_t> caps() const;
   uint32_t numPrimitives() const;
   std::vector<float4> attribute(const std::string &name) const;
+  CacheKey shapeKey() const;
+  CacheKey attributeKey(const std::string &name) const;
 
  private:
   uint32_t numVertices() const;

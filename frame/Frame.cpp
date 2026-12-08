@@ -326,6 +326,10 @@ void Frame::initComputeResources()
     desc.mappedAtCreation = false;
     m_readbackBuffer = wgpuDeviceCreateBuffer(device, &desc);
   }
+  if (!m_defaultBuf.buffer) {
+    const float ones[4] = {1.f, 1.f, 1.f, 1.f};
+    m_defaultBuf.upload(state, ones, sizeof(ones), "anari_default");
+  }
 
   if (!m_pipelinesReady)
     initPipelines();
@@ -522,6 +526,21 @@ const Frame::SlangPipelines *Frame::slangPipelines(WGPUDevice device,
   return p.valid ? &p : nullptr;
 }
 
+WGPUBuffer Frame::uniformBuffer(const void *data, uint64_t size)
+{
+  auto *state = deviceState();
+  UniformPool &pool = m_uniformPools[size];
+  if (pool.used == pool.buffers.size()) {
+    WGPUBufferDescriptor desc{};
+    desc.size = size;
+    desc.usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst;
+    pool.buffers.push_back(wgpuDeviceCreateBuffer(state->wgpuDevice, &desc));
+  }
+  WGPUBuffer buffer = pool.buffers[pool.used++];
+  wgpuQueueWriteBuffer(state->wgpuQueue, buffer, 0, data, size);
+  return buffer;
+}
+
 Frame::SlangBindGroups Frame::makeSlangBindGroups(WGPUDevice device,
     WGPUQueue queue,
     const SlangPipelines *p,
@@ -605,6 +624,7 @@ void Frame::releaseFrameBuffers()
   rel(m_colorStorageBuf, wgpuBufferRelease);
   rel(m_depthStorageBuf, wgpuBufferRelease);
   rel(m_auxStorageBuf,   wgpuBufferRelease);
+  m_surfaceDepthBuf.release();
   m_gpuResourcesInitialized = false;
 }
 
@@ -648,6 +668,12 @@ void Frame::cleanupComputeResources()
 {
   releaseFrameBuffers();
   releasePipelines();
+  m_defaultBuf.release();
+  for (auto &pool : m_uniformPools) {
+    for (WGPUBuffer &buffer : pool.second.buffers)
+      rel(buffer, wgpuBufferRelease);
+  }
+  m_uniformPools.clear();
 }
 
 bool Frame::getProperty(const std::string_view &name,
@@ -659,24 +685,16 @@ bool Frame::getProperty(const std::string_view &name,
     helium::writeToVoidP(ptr, m_duration);
     return true;
   }
+  if (type == ANARI_UINT64 && name == "webgpu.uploadedBytes") {
+    if (flags & ANARI_WAIT)
+      wait();
+    helium::writeToVoidP(ptr, m_uploadedBytes);
+    return true;
+  }
   return 0;
 }
 
 // ---------------------------------------------------------------------------
-
-static WGPUBuffer uploadStorage(WGPUDevice device, WGPUQueue queue,
-    const void *data, uint64_t size, const char *label)
-{
-  WGPUBufferDescriptor desc{};
-  desc.nextInChain = nullptr;
-  desc.label = WGPUStringView{label, strlen(label)};
-  desc.usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst;
-  desc.size = size;
-  desc.mappedAtCreation = false;
-  WGPUBuffer buf = wgpuDeviceCreateBuffer(device, &desc);
-  wgpuQueueWriteBuffer(queue, buf, 0, data, size);
-  return buf;
-}
 
 static WGPUBindGroup makeBindGroup(WGPUDevice device, WGPUBindGroupLayout bgl,
     std::initializer_list<std::pair<WGPUBuffer, uint64_t>> buffers)
@@ -854,41 +872,109 @@ static std::vector<float4> roundColors(
 
 static_assert(sizeof(RoundPrimitive) == 32, "RoundPrimitive must be 8 floats");
 
-struct GeometryData
-{
-  const void *positions{nullptr};
-  uint64_t positionBytes{0};
-  const float *normals{nullptr};
-  std::vector<float4> colors;
-  bool perPrimitive{false};
-  std::vector<uint32_t> indices;
-  std::vector<RoundPrimitive> round;
-  uint32_t count{0};
-  uint32_t shape{SHAPE_TRIANGLES};
-  bool quads{false};
-};
-
-static bool geometryData(
-    const Geometry *geometry, const Material *material, GeometryData &d)
+static const GeometryBuffers *geometryBuffers(WebGPUDeviceGlobalState *state,
+    const Geometry *geometry, uint32_t &shape, bool &quads)
 {
   if (auto *tri = dynamic_cast<const TriangleGeometry *>(geometry)) {
-    d.positions = tri->vertexPositions();
-    d.positionBytes = uint64_t(tri->numVertices()) * 3 * sizeof(float);
-    d.normals = tri->vertexNormals();
-    d.colors = surfaceColors(*tri, material, d.perPrimitive);
-    d.indices = tri->triangleIndices();
-    d.count = tri->numTriangles();
-    d.quads = tri->quads();
-  } else if (auto *round = dynamic_cast<const RoundGeometry *>(geometry)) {
-    d.round = round->primitives();
-    d.positions = d.round.data();
-    d.positionBytes = d.round.size() * sizeof(RoundPrimitive);
-    d.colors = roundColors(*round, material);
-    d.indices = round->caps();
-    d.count = uint32_t(d.round.size());
-    d.shape = round->shape();
+    GeometryBuffers &b = tri->buffers();
+    const CacheKey key = tri->shapeKey();
+    shape = SHAPE_TRIANGLES;
+    quads = tri->quads();
+    if (b.key != key) {
+      b.key = key;
+      b.count = tri->numTriangles();
+      if (b.count > 0) {
+        const uint64_t bytes = uint64_t(tri->numVertices()) * 3 * sizeof(float);
+        const std::vector<uint32_t> indices = tri->triangleIndices();
+        b.positions.upload(
+            state, tri->vertexPositions(), bytes, "anari_positions");
+        b.indices.upload(state, indices.data(),
+            indices.size() * sizeof(uint32_t), "anari_indices");
+        if (tri->vertexNormals())
+          b.normals.upload(state, tri->vertexNormals(), bytes, "anari_normals");
+      }
+      if (b.count == 0 || !tri->vertexNormals())
+        b.normals.release();
+    }
+    return b.count > 0 ? &b : nullptr;
   }
-  return d.count > 0;
+  if (auto *round = dynamic_cast<const RoundGeometry *>(geometry)) {
+    GeometryBuffers &b = round->buffers();
+    const CacheKey key = round->shapeKey();
+    shape = round->shape();
+    quads = false;
+    if (b.key != key) {
+      b.key = key;
+      const std::vector<RoundPrimitive> primitives = round->primitives();
+      const std::vector<uint32_t> caps = round->caps();
+      b.count = uint32_t(primitives.size());
+      b.normals.release();
+      if (b.count > 0) {
+        b.positions.upload(state, primitives.data(),
+            primitives.size() * sizeof(RoundPrimitive), "anari_positions");
+        b.indices.upload(state, caps.data(),
+            caps.size() * sizeof(uint32_t), "anari_indices");
+      }
+    }
+    return b.count > 0 ? &b : nullptr;
+  }
+  return nullptr;
+}
+
+static const SurfaceBuffers &colorBuffers(
+    WebGPUDeviceGlobalState *state, const Surface &surf)
+{
+  const Material *material = surf.material();
+  const Sampler *sampler = material ? material->colorSampler() : nullptr;
+  const std::string attribute =
+      material ? material->colorAttribute() : std::string();
+  auto *tri = dynamic_cast<const TriangleGeometry *>(surf.geometry());
+  auto *round = dynamic_cast<const RoundGeometry *>(surf.geometry());
+
+  CacheKey key;
+  key.addCommit(&surf).addCommit(material).addCommit(sampler);
+  if (auto *primitive = dynamic_cast<const PrimitiveSampler *>(sampler))
+    key.add(primitive->key());
+  if (tri)
+    key.add(tri->attributeKey(attribute));
+  else if (round)
+    key.add(round->attributeKey(attribute));
+
+  SurfaceBuffers &b = surf.buffers();
+  if (b.key != key) {
+    b.key = key;
+    b.perPrimitive = false;
+    std::vector<float4> colors;
+    if (tri)
+      colors = surfaceColors(*tri, material, b.perPrimitive);
+    else if (round)
+      colors = roundColors(*round, material);
+    if (colors.empty())
+      b.colors.release();
+    else
+      b.colors.upload(state, colors.data(),
+          colors.size() * sizeof(float4), "anari_colors");
+  }
+  return b;
+}
+
+static const CachedBuffer &texelBuffer(WebGPUDeviceGlobalState *state,
+    const ImageSampler *image, const CachedBuffer &fallback)
+{
+  if (!image)
+    return fallback;
+  SamplerBuffers &b = image->buffers();
+  const CacheKey key = image->texelKey();
+  if (b.key != key) {
+    b.key = key;
+    const std::vector<float4> texels = image->texels();
+    if (texels.empty())
+      b.texels.release();
+    else
+      b.texels.upload(state, texels.data(),
+          texels.size() * sizeof(float4), "anari_texels");
+  }
+  return b.texels.buffer ? b.texels : fallback;
 }
 
 static mat4 projectionOf(const Camera &camera, float aspect)
@@ -943,6 +1029,7 @@ void Frame::render()
 {
   auto start = std::chrono::steady_clock::now();
   auto *state = deviceState();
+  m_uploadedBytes = 0;
 
   if (!m_valid || !m_world || m_size.x == 0 || m_size.y == 0)
     goto done;
@@ -955,6 +1042,9 @@ void Frame::render()
       WGPUDevice device = state->wgpuDevice;
       WGPUQueue  queue  = state->wgpuQueue;
       uint32_t numPixels = m_size.x * m_size.y;
+      const uint64_t uploadedBefore = state->uploadedBytes;
+      for (auto &pool : m_uniformPools)
+        pool.second.used = 0;
       const uint32_t aux = auxMask();
       const uint64_t auxSize = auxBytes(aux, numPixels);
       std::vector<DrawRecord> draws;
@@ -978,7 +1068,7 @@ void Frame::render()
         cp.width = m_size.x; cp.height = m_size.y;
         cp.auxMask = aux;
 
-        WGPUBuffer ub = uploadUniform(device, queue, &cp, sizeof(cp));
+        WGPUBuffer ub = uniformBuffer(&cp, sizeof(cp));
 
         WGPUBindGroupEntry be[4]{};
         be[0] = {nullptr,0,m_colorStorageBuf,0,numPixels*16ULL};
@@ -1006,7 +1096,6 @@ void Frame::render()
         wgpuComputePassEncoderEnd(pass);
         wgpuComputePassEncoderRelease(pass);
         wgpuBindGroupRelease(bg);
-        wgpuBufferRelease(ub);
       }
 
       {
@@ -1026,8 +1115,7 @@ void Frame::render()
             uint32_t(std::min(lights.size(), kMaxLights));
         lights.resize(kMaxLights);
         const uint64_t lightSize = kMaxLights * sizeof(LightRecord);
-        WGPUBuffer lightBuf =
-            uploadUniform(device, queue, lights.data(), lightSize);
+        WGPUBuffer lightBuf = uniformBuffer(lights.data(), lightSize);
 
         for (auto *inst : m_world->instances()) {
           if (!inst || !inst->group()) continue;
@@ -1041,37 +1129,38 @@ void Frame::render()
           for (auto *surf : inst->group()->surfaces()) {
             if (!surf || !surf->isValid()) continue;
             const auto *material = surf->material();
-            GeometryData data;
-            if (!geometryData(surf->geometry(), material, data)) continue;
+            uint32_t shape = SHAPE_TRIANGLES;
+            bool quads = false;
+            const GeometryBuffers *geom =
+                geometryBuffers(state, surf->geometry(), shape, quads);
+            if (!geom) continue;
+            const SurfaceBuffers &surfColors = colorBuffers(state, *surf);
             const uint32_t drawId = uint32_t(draws.size());
             draws.push_back({surf->id(), inst->id(), surf->geometry()});
 
-            const uint32_t count = data.count;
-            const float *norm = data.normals;
-            const bool perPrimitive = data.perPrimitive;
-            const float *col = data.colors.empty() ? nullptr : &data.colors[0].x;
+            const uint32_t count = geom->count;
+            const bool norm = geom->normals.buffer != nullptr;
+            const bool col = surfColors.colors.buffer != nullptr;
+            const bool perPrimitive = surfColors.perPrimitive;
             const ImageSampler *image = material
                 ? dynamic_cast<const ImageSampler *>(material->colorSampler())
                 : nullptr;
-            std::vector<float4> texels = image ? image->texels()
-                                               : std::vector<float4>(1, float4(1.f, 1.f, 1.f, 1.f));
+            const CachedBuffer &normals = norm ? geom->normals : m_defaultBuf;
+            const CachedBuffer &colors =
+                col ? surfColors.colors : m_defaultBuf;
+            const CachedBuffer &texels =
+                texelBuffer(state, image, m_defaultBuf);
 
-            const std::vector<uint32_t> &indexData = data.indices;
-
-            float dummyNorm[3] = {0.f, 1.f, 0.f};
-            float dummyCol[4]  = {1.f, 1.f, 1.f, 1.f};
-
-            uint64_t posSize  = data.positionBytes;
-            uint64_t normSize = norm ? data.positionBytes : sizeof(dummyNorm);
-            uint64_t colSize  = col  ? data.colors.size() * sizeof(float4) : sizeof(dummyCol);
-            uint64_t idxSize  = indexData.size() * sizeof(uint32_t);
-
-            WGPUBuffer posBuf  = uploadStorage(device, queue, data.positions, posSize, "pos");
-            WGPUBuffer normBuf = uploadStorage(device, queue, norm ? norm : dummyNorm, normSize, "norm");
-            WGPUBuffer colBuf  = uploadStorage(device, queue, col  ? col  : dummyCol,  colSize,  "col");
-            WGPUBuffer idxBuf  = uploadStorage(device, queue, indexData.data(), idxSize, "idx");
-            uint64_t texSize   = texels.size() * sizeof(float4);
-            WGPUBuffer texBuf  = uploadStorage(device, queue, texels.data(), texSize, "tex");
+            WGPUBuffer posBuf = geom->positions.buffer;
+            WGPUBuffer normBuf = normals.buffer;
+            WGPUBuffer colBuf = colors.buffer;
+            WGPUBuffer idxBuf = geom->indices.buffer;
+            WGPUBuffer texBuf = texels.buffer;
+            const uint64_t posSize = geom->positions.size;
+            const uint64_t normSize = normals.size;
+            const uint64_t colSize = colors.size;
+            const uint64_t idxSize = geom->indices.size;
+            const uint64_t texSize = texels.size;
 
             auto *pbrMat  = dynamic_cast<const PhysicallyBasedMaterial *>(surf->material());
             auto *matteMat = dynamic_cast<const MatteMaterial *>(surf->material());
@@ -1107,18 +1196,18 @@ void Frame::render()
               pu.metallicRoughness[1]=pbrMat->roughness();
               pu.metallicRoughness[2]=pu.metallicRoughness[3]=0.f;
               pu.ambientRadiance=ambientRad;
-              pu.numLights=numLights; pu.parallel=parallel; pu.shape=data.shape;
+              pu.numLights=numLights; pu.parallel=parallel; pu.shape=shape;
               pu.width=m_size.x; pu.height=m_size.y;
               pu.numPrimitives=count;
               pu.hasNormals=norm?1:0; pu.hasColors=col?(perPrimitive?2:1):0;
               pu.alphaMode   = static_cast<uint32_t>(pbrMat->alphaMode());
               pu.alphaCutoff = pbrMat->alphaCutoff();
-              pu.quads       = data.quads ? 1 : 0;
+              pu.quads       = quads ? 1 : 0;
               pu.auxMask     = aux;
               pu.drawId      = drawId;
               pu.image       = imageUniforms(image);
 
-              WGPUBuffer ub = uploadUniform(device, queue, &pu, sizeof(pu));
+              WGPUBuffer ub = uniformBuffer(&pu, sizeof(pu));
 
               WGPUBindGroup bg = makeBindGroup(device, m_pbrBGL,
                   {{m_colorStorageBuf, numPixels*16ULL}, {m_depthStorageBuf, numPixels*4ULL},
@@ -1162,7 +1251,6 @@ void Frame::render()
               wgpuComputePassEncoderEnd(pass);
               wgpuComputePassEncoderRelease(pass);
               wgpuBindGroupRelease(bg);
-              wgpuBufferRelease(ub);
               for (const auto &group : slangGroups.groups)
                 wgpuBindGroupRelease(group.second);
               for (WGPUBuffer buffer : slangGroups.buffers)
@@ -1194,18 +1282,18 @@ void Frame::render()
               ru.materialColor[0]=matColor.x; ru.materialColor[1]=matColor.y;
               ru.materialColor[2]=matColor.z; ru.materialColor[3]=matColor.w;
               ru.ambientRadiance=ambientRad;
-              ru.numLights=numLights; ru.parallel=parallel; ru.shape=data.shape;
+              ru.numLights=numLights; ru.parallel=parallel; ru.shape=shape;
               ru.width=m_size.x; ru.height=m_size.y;
               ru.numPrimitives=count;
               ru.hasNormals=norm?1:0; ru.hasColors=col?(perPrimitive?2:1):0;
               ru.alphaMode = matteMat ? static_cast<uint32_t>(matteMat->alphaMode()) : 0;
               ru.alphaCutoff = matteMat ? matteMat->alphaCutoff() : 0.5f;
-              ru.quads = data.quads ? 1 : 0;
+              ru.quads = quads ? 1 : 0;
               ru.auxMask = aux;
               ru.drawId = drawId;
               ru.image = imageUniforms(image);
 
-              WGPUBuffer ub = uploadUniform(device, queue, &ru, sizeof(ru));
+              WGPUBuffer ub = uniformBuffer(&ru, sizeof(ru));
 
               WGPUBindGroup bg = makeBindGroup(device, m_rasterBGL,
                   {{m_colorStorageBuf, numPixels*16ULL}, {m_depthStorageBuf, numPixels*4ULL},
@@ -1249,21 +1337,13 @@ void Frame::render()
               wgpuComputePassEncoderEnd(pass);
               wgpuComputePassEncoderRelease(pass);
               wgpuBindGroupRelease(bg);
-              wgpuBufferRelease(ub);
               for (const auto &group : slangGroups.groups)
                 wgpuBindGroupRelease(group.second);
               for (WGPUBuffer buffer : slangGroups.buffers)
                 wgpuBufferRelease(buffer);
             }
-
-            wgpuBufferRelease(posBuf);
-            wgpuBufferRelease(normBuf);
-            wgpuBufferRelease(colBuf);
-            wgpuBufferRelease(idxBuf);
-            wgpuBufferRelease(texBuf);
           }
         }
-        wgpuBufferRelease(lightBuf);
       }
 
       const Camera &volCam = *m_camera;
@@ -1273,7 +1353,7 @@ void Frame::render()
       const float samplingRate =
           m_renderer ? m_renderer->volumeSamplingRate() : 0.5f;
       const uint64_t depthBytes = numPixels * sizeof(uint32_t);
-      WGPUBuffer surfaceDepth = nullptr;
+      bool surfaceDepthCopied = false;
 
       for (auto *inst : m_world->instances()) {
         if (!inst || !inst->group()) continue;
@@ -1282,14 +1362,12 @@ void Frame::render()
           if (!tfVol || !tfVol->isValid()) continue;
           const StructuredRegularField &field = *tfVol->field();
 
-          if (!surfaceDepth) {
-            WGPUBufferDescriptor desc{};
-            desc.label = WGPUStringView{"anari_vol_surface_depth", 23};
-            desc.usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst;
-            desc.size = depthBytes;
-            surfaceDepth = wgpuDeviceCreateBuffer(device, &desc);
-            wgpuCommandEncoderCopyBufferToBuffer(
-                encoder, m_depthStorageBuf, 0, surfaceDepth, 0, depthBytes);
+          if (!surfaceDepthCopied) {
+            m_surfaceDepthBuf.reserve(
+                state, depthBytes, "anari_vol_surface_depth");
+            wgpuCommandEncoderCopyBufferToBuffer(encoder, m_depthStorageBuf, 0,
+                m_surfaceDepthBuf.buffer, 0, depthBytes);
+            surfaceDepthCopied = true;
           }
 
           const mat4 textureToWorld = volumeTextureToWorld(field, inst->xfm());
@@ -1302,7 +1380,6 @@ void Frame::render()
           const auto &colors = tfVol->colors();
           const auto &opacities = tfVol->opacities();
           const auto &ranges = field.cellRanges();
-          const std::vector<float2> extremes = tfVol->opacityExtremes();
 
           VolumeUniforms vu{};
           copyMatrix(vu.inverseViewProjection, linalg::inverse(volVP));
@@ -1333,34 +1410,44 @@ void Frame::render()
           vu.drawId = uint32_t(draws.size());
           draws.push_back({vol->id(), inst->id(), nullptr});
 
-          std::vector<float> tables(colors.size() * 4 + opacities.size());
-          std::memcpy(
-              tables.data(), colors.data(), colors.size() * sizeof(float4));
-          std::copy(opacities.begin(),
-              opacities.end(),
-              tables.begin() + colors.size() * 4);
-
           const uint64_t voxelBytes = values.size() * sizeof(float);
-          const uint64_t tableBytes = tables.size() * sizeof(float);
           const uint64_t cellBytes = ranges.size() * sizeof(float2);
-          const uint64_t extremesBytes = extremes.size() * sizeof(float2);
-          WGPUBuffer ub = uploadUniform(device, queue, &vu, sizeof(vu));
-          WGPUBuffer voxBuf = uploadStorage(
-              device, queue, values.data(), voxelBytes, "anari_vol_data");
-          WGPUBuffer tableBuf = uploadStorage(
-              device, queue, tables.data(), tableBytes, "anari_vol_tables");
-          WGPUBuffer rangeBuf = uploadStorage(
-              device, queue, ranges.data(), cellBytes, "anari_vol_ranges");
-          WGPUBuffer extBuf = uploadStorage(device, queue, extremes.data(),
-              extremesBytes, "anari_vol_extremes");
-          WGPUBuffer cellBuf = nullptr;
-          {
-            WGPUBufferDescriptor desc{};
-            desc.label = WGPUStringView{"anari_vol_cells", 15};
-            desc.usage = WGPUBufferUsage_Storage;
-            desc.size = cellBytes;
-            cellBuf = wgpuDeviceCreateBuffer(device, &desc);
+          FieldBuffers &fieldBuffers = field.buffers();
+          const CacheKey fieldKey = CacheKey().add(field.lastFinalized());
+          if (fieldBuffers.key != fieldKey) {
+            fieldBuffers.key = fieldKey;
+            fieldBuffers.voxels.upload(
+                state, values.data(), voxelBytes, "anari_vol_data");
+            fieldBuffers.ranges.upload(
+                state, ranges.data(), cellBytes, "anari_vol_ranges");
           }
+
+          VolumeBuffers &volumeBuffers = tfVol->buffers();
+          const CacheKey volumeKey = CacheKey().add(tfVol->lastFinalized());
+          if (volumeBuffers.key != volumeKey) {
+            volumeBuffers.key = volumeKey;
+            std::vector<float> tables(colors.size() * 4 + opacities.size());
+            std::memcpy(
+                tables.data(), colors.data(), colors.size() * sizeof(float4));
+            std::copy(opacities.begin(),
+                opacities.end(),
+                tables.begin() + colors.size() * 4);
+            const std::vector<float2> extremes = tfVol->opacityExtremes();
+            volumeBuffers.tables.upload(state, tables.data(),
+                tables.size() * sizeof(float), "anari_vol_tables");
+            volumeBuffers.extremes.upload(state, extremes.data(),
+                extremes.size() * sizeof(float2), "anari_vol_extremes");
+          }
+          volumeBuffers.cells.reserve(state, cellBytes, "anari_vol_cells");
+
+          WGPUBuffer ub = uniformBuffer(&vu, sizeof(vu));
+          WGPUBuffer voxBuf = fieldBuffers.voxels.buffer;
+          WGPUBuffer rangeBuf = fieldBuffers.ranges.buffer;
+          WGPUBuffer tableBuf = volumeBuffers.tables.buffer;
+          WGPUBuffer extBuf = volumeBuffers.extremes.buffer;
+          WGPUBuffer cellBuf = volumeBuffers.cells.buffer;
+          const uint64_t tableBytes = volumeBuffers.tables.size;
+          const uint64_t extremesBytes = volumeBuffers.extremes.size;
 
           WGPUBindGroup classifyBG = makeBindGroup(device, m_volumeClassifyBGL,
               {{2, ub, sizeof(vu)}, {7, rangeBuf, cellBytes},
@@ -1370,7 +1457,8 @@ void Frame::render()
                   {m_depthStorageBuf, depthBytes}, {ub, sizeof(vu)},
                   {voxBuf, voxelBytes}, {tableBuf, tableBytes},
                   {m_auxStorageBuf, auxSize}, {cellBuf, cellBytes},
-                  {rangeBuf, cellBytes}, {surfaceDepth, depthBytes}});
+                  {rangeBuf, cellBytes},
+                  {m_surfaceDepthBuf.buffer, depthBytes}});
 
           WGPUComputePassDescriptor passDesc{};
           passDesc.label = WGPUStringView{"anari_volume_pass", 17};
@@ -1390,12 +1478,8 @@ void Frame::render()
 
           wgpuBindGroupRelease(classifyBG);
           wgpuBindGroupRelease(marchBG);
-          for (WGPUBuffer b : {ub, voxBuf, tableBuf, rangeBuf, extBuf, cellBuf})
-            wgpuBufferRelease(b);
         }
       }
-      if (surfaceDepth)
-        wgpuBufferRelease(surfaceDepth);
 
       const uint64_t colorBytes = numPixels * sizeof(float) * 4;
       const bool readDepth = !m_depthBuffer.empty();
@@ -1477,6 +1561,7 @@ void Frame::render()
         }
         wgpuBufferUnmap(m_readbackBuffer);
       }
+      m_uploadedBytes = state->uploadedBytes - uploadedBefore;
 
     } else {
       auto bgc = m_renderer ? m_renderer->background() : float4(0,0,0,1);

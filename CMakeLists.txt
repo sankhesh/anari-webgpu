@@ -148,6 +148,7 @@ add_library(
   WebGPUDeviceGlobalState.cpp
   WebGPULibrary.cpp
   Object.cpp
+  GpuCache.cpp
   camera/Camera.cpp
   frame/Frame.cpp
   geometry/Geometry.cpp

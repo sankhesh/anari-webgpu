@@ -41,6 +41,15 @@ set_tests_properties(test_slang_material PROPERTIES
   SKIP_RETURN_CODE 77
 )
 
+add_executable(test_buffer_cache test_buffer_cache.cpp)
+target_link_libraries(test_buffer_cache PRIVATE anari::anari)
+target_compile_features(test_buffer_cache PRIVATE cxx_std_17)
+add_test(NAME test_buffer_cache COMMAND test_buffer_cache)
+set_tests_properties(test_buffer_cache PROPERTIES
+  ENVIRONMENT "DYLD_LIBRARY_PATH=${CMAKE_BINARY_DIR}:$ENV{DYLD_LIBRARY_PATH}"
+  SKIP_RETURN_CODE 77
+)
+
 add_executable(test_shaders test_shaders.cpp)
 target_link_libraries(test_shaders PRIVATE anari_webgpu_shaders)
 target_compile_features(test_shaders PRIVATE cxx_std_17)

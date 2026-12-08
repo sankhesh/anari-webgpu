@@ -40,6 +40,11 @@ bool Surface::isValid() const
       && m_material->isValid();
 }
 
+SurfaceBuffers &Surface::buffers() const
+{
+  return m_buffers;
+}
+
 } // namespace anari_webgpu
 
 WEBGPU_ANARI_TYPEFOR_DEFINITION(anari_webgpu::Surface *);

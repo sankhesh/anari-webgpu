@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "GpuCache.h"
 #include "Object.h"
 #include "array/Array1D.h"
 
@@ -24,6 +25,12 @@ struct Sampler : public Object
 };
 
 enum class SamplerWrap : uint32_t { CLAMP_TO_EDGE, REPEAT, MIRROR_REPEAT };
+
+struct SamplerBuffers
+{
+  CachedBuffer texels;
+  CacheKey key;
+};
 
 struct ImageSampler : public Sampler
 {
@@ -50,6 +57,8 @@ struct ImageSampler : public Sampler
   const Params &params() const { return m_params; }
   uint3 size() const { return m_size; }
   std::vector<float4> texels() const;
+  CacheKey texelKey() const;
+  SamplerBuffers &buffers() const;
 
  private:
   const void *imageData() const;
@@ -60,6 +69,7 @@ struct ImageSampler : public Sampler
   std::string m_inAttribute{"attribute0"};
   Params m_params;
   uint3 m_size{0u, 0u, 0u};
+  mutable SamplerBuffers m_buffers;
 };
 
 struct TransformSampler : public Sampler
@@ -84,6 +94,7 @@ struct PrimitiveSampler : public Sampler
   bool isValid() const override;
 
   float4 at(uint32_t primitive) const;
+  CacheKey key() const;
 
  private:
   helium::IntrusivePtr<Array1D> m_array;

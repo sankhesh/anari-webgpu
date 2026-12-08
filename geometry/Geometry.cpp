@@ -39,10 +39,24 @@ uint32_t Geometry::primitiveId(uint32_t primitive) const
   return primitive;
 }
 
+GeometryBuffers &Geometry::buffers() const
+{
+  return m_buffers;
+}
+
 // TriangleGeometry ///////////////////////////////////////////////////////////
 
 static const char *kAttributeNames[5] = {
     "color", "attribute0", "attribute1", "attribute2", "attribute3"};
+
+static int attributeIndex(const std::string &name)
+{
+  const auto it =
+      std::find(std::begin(kAttributeNames), std::end(kAttributeNames), name);
+  return it == std::end(kAttributeNames)
+      ? -1
+      : int(it - std::begin(kAttributeNames));
+}
 
 TriangleGeometry::TriangleGeometry(WebGPUDeviceGlobalState *s, uint32_t corners)
     : Geometry(s), m_corners(corners)
@@ -163,6 +177,28 @@ uint32_t TriangleGeometry::primitiveOf(uint32_t triangle) const
 bool TriangleGeometry::quads() const
 {
   return m_corners == 4;
+}
+
+CacheKey TriangleGeometry::shapeKey() const
+{
+  CacheKey key;
+  key.addCommit(this);
+  key.addData(m_vertex_position.ptr);
+  key.addData(m_vertex_normal.ptr);
+  key.addData(m_index.ptr);
+  return key;
+}
+
+CacheKey TriangleGeometry::attributeKey(const std::string &name) const
+{
+  CacheKey key;
+  key.addCommit(this);
+  const int i = attributeIndex(name);
+  if (i >= 0) {
+    key.addData(m_vertex_attributes[i].ptr);
+    key.addData(m_primitive_attributes[i].ptr);
+  }
+  return key;
 }
 
 QuadGeometry::QuadGeometry(WebGPUDeviceGlobalState *s) : TriangleGeometry(s, 4)
@@ -344,6 +380,31 @@ std::vector<float4> RoundGeometry::attribute(const std::string &name) const
       values[p * 2] = values[p * 2 + 1] = perPrimitive[p];
   }
   return values;
+}
+
+CacheKey RoundGeometry::shapeKey() const
+{
+  CacheKey key;
+  key.addCommit(this);
+  key.addData(m_vertex_position.ptr);
+  key.addData(m_vertex_radius.ptr);
+  key.addData(m_primitive_radius.ptr);
+  key.addData(m_vertex_cap.ptr);
+  key.addData(m_index.ptr);
+  return key;
+}
+
+CacheKey RoundGeometry::attributeKey(const std::string &name) const
+{
+  CacheKey key;
+  key.addCommit(this);
+  key.addData(m_index.ptr);
+  const int i = attributeIndex(name);
+  if (i >= 0) {
+    key.addData(m_vertex_attributes[i].ptr);
+    key.addData(m_primitive_attributes[i].ptr);
+  }
+  return key;
 }
 
 } // namespace anari_webgpu

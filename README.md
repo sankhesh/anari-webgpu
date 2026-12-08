@@ -252,6 +252,23 @@ The GPU path renders with compute passes:
 - Volumes are ray marched afterward, against the surface depth.
 - The color and depth buffers are read back with `MapAsync`.
 
+### Buffer caching
+
+Scene data stays on the GPU between frames. A geometry keeps its position,
+normal and index buffers, a surface its color buffer, an image sampler its
+texels, a spatial field its voxels and a volume its transfer function tables.
+A buffer is uploaded again only when its object is committed with changed
+parameters or one of its arrays is unmapped, so a frame that only moves the
+camera, a light or an instance uploads nothing. An application that changes
+the memory of a shared array has to map and unmap the array to signal it; the
+device does not look at the memory otherwise.
+
+The compute pipelines belong to the frame and survive a commit of it, so
+resizing a frame only reallocates its pixel buffers.
+
+The frame property `webgpu.uploadedBytes` (`UINT64`) reports how many bytes of
+scene data the last frame uploaded.
+
 ## Frame channels
 
 Besides `channel.color` and `channel.depth`, a frame can map:
