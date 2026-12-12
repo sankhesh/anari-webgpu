@@ -16,6 +16,15 @@ started are in the Git history.
 - Contributor, security and compatibility documentation.
 - An install includes the license under `share/anari-webgpu/licenses`.
 
+### Changed
+
+- Configure stops when it finds no WebGPU implementation. The build without
+  one had not compiled since the device moved to the current WebGPU API, and
+  the bundled `webgpu.h` stub it used is removed. A build linked to Dawn
+  still falls back to the software renderer at run time.
+- `WEBGPU_BACKEND` is a string (`dawn`, `wgpu-native` or empty). It was
+  declared as a boolean option. When it is empty, Dawn is preferred.
+
 ### Fixed
 
 - On macOS the installed library finds SlangKit and Slang next to itself.

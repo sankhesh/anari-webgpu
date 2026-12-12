@@ -84,7 +84,7 @@ The Slang shaders live in `shaders/` and their precompiled WGSL in `generated/` 
 
 ### WebGPU header strategy
 
-`WebGPUDeviceGlobalState.h` forward-declares the WGPUDevice/Instance/Adapter/Queue opaque pointer types so the full `webgpu.h` is **not** pulled into every translation unit. Only files that call WebGPU API functions include the actual header. When no WebGPU backend is found, `external/webgpu/` provides a minimal stub header so the project still compiles.
+`WebGPUDeviceGlobalState.h` forward-declares the WGPUDevice/Instance/Adapter/Queue opaque pointer types so the full `webgpu.h` is **not** pulled into every translation unit. Only files that call WebGPU API functions include the actual header. Configure fails when no WebGPU implementation is found.
 
 ### Code generation
 

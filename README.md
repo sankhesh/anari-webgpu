@@ -74,10 +74,12 @@ they pass on a machine without a GPU. `test_slang_material` and
 `test_buffer_cache` need a GPU device and are reported as skipped without
 one.
 
-The build also looks for [wgpu-native](https://github.com/gfx-rs/wgpu-native)
-when `WEBGPU_BACKEND` is not `dawn`, but that path is not tested. Building
-with no WebGPU implementation at all does not work at the moment: the bundled
-header in `external/webgpu` is older than the API the device uses.
+Configure stops if it finds no WebGPU implementation. It uses Dawn when
+`find_package(Dawn)` succeeds, and otherwise looks for
+[wgpu-native](https://github.com/gfx-rs/wgpu-native) under
+`WGPU_NATIVE_DIR`; set `WEBGPU_BACKEND` to `dawn` or `wgpu-native` to insist
+on one. The wgpu-native path is not tested. A build linked to Dawn still
+renders on a machine without a GPU, through the software renderer.
 
 ## Building for the web
 
@@ -376,9 +378,3 @@ there (`anari_slang_raster/`, `anari_slang_pbr/`), which `skc --replay
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE) for details.
-
-`external/webgpu/webgpu.h`, the stub used when no WebGPU implementation is
-found, is derived from
-[webgpu-native/webgpu-headers](https://github.com/webgpu-native/webgpu-headers)
-and stays under its BSD-3-Clause license; see
-[external/webgpu/LICENSE](external/webgpu/LICENSE).
