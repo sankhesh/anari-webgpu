@@ -82,10 +82,19 @@ struct Scene
   ANARIRenderer renderer;
 };
 
+static ANARILibrary g_library = nullptr;
+
+static ANARILibrary library()
+{
+  if (!g_library)
+    g_library = anariLoadLibrary("webgpu", statusFunc, nullptr);
+  return g_library;
+}
+
 static Scene createScene()
 {
   Scene s{};
-  ANARILibrary lib = anariLoadLibrary("webgpu", statusFunc, nullptr);
+  ANARILibrary lib = library();
   s.device = anariNewDevice(lib, "default");
   float vertices[] = {-1.f, -1.f, -2.f, 1.f, -1.f, -2.f, 0.f, 1.f, -2.f};
   float normals[] = {0, 0, 1, 0, 0, 1, 0, 0, 1};
@@ -183,6 +192,15 @@ static int fail(const char *what, const int rgb[3])
 
 int main()
 {
+  struct UnloadLibrary
+  {
+    ~UnloadLibrary()
+    {
+      if (g_library)
+        anariUnloadLibrary(g_library);
+    }
+  } unloadLibrary;
+
   printf("=== Slang Material Override Tests ===\n");
   const auto dump = std::filesystem::temp_directory_path() / "test_slang_material_dump";
   std::filesystem::remove_all(dump);

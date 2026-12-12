@@ -7,8 +7,17 @@
 #include <cstdio>
 #include <cstdlib>
 static void statusFunc(const void *, ANARIDevice, ANARIObject, ANARIDataType, ANARIStatusSeverity, ANARIStatusCode, const char *) {}
+static ANARILibrary g_library = nullptr;
+
+static ANARILibrary library()
+{
+  if (!g_library)
+    g_library = anariLoadLibrary("webgpu", statusFunc, nullptr);
+  return g_library;
+}
+
 static ANARIDevice createTestDevice() {
-  ANARILibrary lib = anariLoadLibrary("webgpu", statusFunc, nullptr); assert(lib);
+  ANARILibrary lib = library(); assert(lib);
   ANARIDevice dev = anariNewDevice(lib, "default"); assert(dev); return dev;
 }
 static void test_structured_regular_field() {
@@ -178,5 +187,5 @@ int main() {
   test_volume_with_transfer_function();
   test_volume_render_to_frame();
   test_volume_opacity_correction();
-  printf("All volume rendering tests passed.\n"); return 0;
+  printf("All volume rendering tests passed.\n"); anariUnloadLibrary(g_library); return 0;
 }
