@@ -22,6 +22,12 @@ started are in the Git history.
   one had not compiled since the device moved to the current WebGPU API, and
   the bundled `webgpu.h` stub it used is removed. A build linked to Dawn
   still falls back to the software renderer at run time.
+- SlangKit is pinned at `7234bdd`, the head of its build hardening pull
+  request, because the previous pin does not build on Windows. Only SlangKit's
+  build changed, so the shaders and the generated WGSL are the same. The
+  installed SlangKit library is now versioned (`libSlangKit.0.dylib`,
+  `libSlangKit.so.0`). Move the pin to SlangKit's `main` once that pull
+  request merges.
 - `WEBGPU_BACKEND` is a string (`dawn`, `wgpu-native` or empty). It was
   declared as a boolean option. When it is empty, Dawn is preferred.
 
