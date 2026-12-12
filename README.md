@@ -10,6 +10,10 @@ and Direct3D 12, so one device and one set of shaders cover macOS, Linux and
 Windows on any vendor's GPU. Any ANARI application loads it by the library
 name `"webgpu"`.
 
+- **Desktop and web from one code base.** The same sources build a native
+  device and a WebAssembly one that renders with the browser's WebGPU. Of the
+  ANARI devices the ANARI SDK lists, it is the only one we know of that runs
+  in a browser.
 - **One code path for every GPU.** Surfaces, round geometry and volumes are
   rendered in WebGPU compute passes. Nothing is specific to a vendor or an
   operating system.
