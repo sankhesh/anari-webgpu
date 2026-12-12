@@ -3,6 +3,19 @@
 
 find_package(anari REQUIRED)
 
+if(WIN32)
+  set(_library_path_variable PATH)
+elseif(APPLE)
+  set(_library_path_variable DYLD_LIBRARY_PATH)
+else()
+  set(_library_path_variable LD_LIBRARY_PATH)
+endif()
+set(_library_path
+  "${_library_path_variable}=path_list_prepend:$<TARGET_FILE_DIR:anari_library_webgpu>"
+  "${_library_path_variable}=path_list_prepend:$<TARGET_FILE_DIR:SlangKit::SlangKit>"
+  "${_library_path_variable}=path_list_prepend:$<TARGET_FILE_DIR:anari::anari>"
+)
+
 set(TEST_SOURCES
   test_object_lifecycle.cpp
   test_materials.cpp
@@ -28,7 +41,8 @@ foreach(test_src ${TEST_SOURCES})
   target_compile_features(${test_name} PRIVATE cxx_std_17)
   add_test(NAME ${test_name} COMMAND ${test_name})
   set_tests_properties(${test_name} PROPERTIES
-    ENVIRONMENT "DYLD_LIBRARY_PATH=${CMAKE_BINARY_DIR}:$ENV{DYLD_LIBRARY_PATH};ANARI_WEBGPU_DISABLE=1"
+    ENVIRONMENT "ANARI_WEBGPU_DISABLE=1"
+    ENVIRONMENT_MODIFICATION "${_library_path}"
   )
 endforeach()
 
@@ -37,7 +51,7 @@ target_link_libraries(test_slang_material PRIVATE anari::anari)
 target_compile_features(test_slang_material PRIVATE cxx_std_17)
 add_test(NAME test_slang_material COMMAND test_slang_material)
 set_tests_properties(test_slang_material PROPERTIES
-  ENVIRONMENT "DYLD_LIBRARY_PATH=${CMAKE_BINARY_DIR}:$ENV{DYLD_LIBRARY_PATH}"
+  ENVIRONMENT_MODIFICATION "${_library_path}"
   SKIP_RETURN_CODE 77
 )
 
@@ -46,7 +60,7 @@ target_link_libraries(test_buffer_cache PRIVATE anari::anari)
 target_compile_features(test_buffer_cache PRIVATE cxx_std_17)
 add_test(NAME test_buffer_cache COMMAND test_buffer_cache)
 set_tests_properties(test_buffer_cache PROPERTIES
-  ENVIRONMENT "DYLD_LIBRARY_PATH=${CMAKE_BINARY_DIR}:$ENV{DYLD_LIBRARY_PATH}"
+  ENVIRONMENT_MODIFICATION "${_library_path}"
   SKIP_RETURN_CODE 77
 )
 
