@@ -18,7 +18,7 @@ inputs:
 outputs:
   prefix:
     description: Value for CMAKE_PREFIX_PATH
-    value: ${{ steps.paths.outputs.prefix }}
+    value: ${{ steps.dawn.outputs.prefix }}
   anari-bin:
     description: Directory of the ANARI SDK runtime libraries
     value: ${{ steps.paths.outputs.anari-bin }}
@@ -54,7 +54,6 @@ runs:
           echo "root=$root"
           echo "dawn-name=$name"
           echo "dawn-sha256=$sha"
-          echo "prefix=$root/anari;$root/$name"
           echo "anari-bin=$root/anari/bin"
         } >> "$GITHUB_OUTPUT"
 
@@ -85,6 +84,7 @@ runs:
           --prefix "$ROOT/anari"
 
     - name: Download Dawn
+      id: dawn
       shell: bash
       env:
         ROOT: ${{ steps.paths.outputs.root }}
@@ -102,3 +102,6 @@ runs:
           shasum -a 256 -c dawn.sha256
         fi
         tar xzf dawn.tar.gz
+        config=$(dirname "$(find "$ROOT/$NAME" -name DawnConfig.cmake | head -n 1)")
+        [ "$config" != "." ] || { echo "::error::no DawnConfig.cmake in $NAME"; exit 1; }
+        echo "prefix=$ROOT/anari;$ROOT/$NAME;$config" >> "$GITHUB_OUTPUT"
