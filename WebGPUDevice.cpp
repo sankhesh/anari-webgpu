@@ -16,6 +16,8 @@
 #include <limits>
 #include <webgpu/webgpu.h>
 
+#include "WebGPUWait.h"
+
 #include "anari_library_webgpu_queries.h"
 
 // Context structs for Dawn async callbacks
@@ -329,8 +331,25 @@ void WebGPUDevice::initWebGPU()
     return;
   }
 
+#if defined(__EMSCRIPTEN__)
+  if (!EM_ASM_INT({ return typeof navigator !== 'undefined' && !!navigator.gpu; }))
+  {
+    reportMessage(ANARI_SEVERITY_WARNING,
+      "WebGPU is not available in this browser. "
+      "Falling back to software rasterization.");
+    return;
+  }
+#endif
+
   WGPUInstanceDescriptor instanceDesc{};
   instanceDesc.nextInChain = nullptr;
+#if defined(__EMSCRIPTEN__)
+  static const WGPUInstanceFeatureName kInstanceFeatures[] = {
+    WGPUInstanceFeatureName_TimedWaitAny
+  };
+  instanceDesc.requiredFeatureCount = 1;
+  instanceDesc.requiredFeatures = kInstanceFeatures;
+#endif
   state->wgpuInstance = wgpuCreateInstance(&instanceDesc);
   state->ownsInstance = true;
 
@@ -357,14 +376,9 @@ void WebGPUDevice::initWebGPU()
   adapterCallbackInfo.callback = adapterCallback;
   adapterCallbackInfo.userdata1 = &adapterResult;
   adapterCallbackInfo.userdata2 = nullptr;
-  wgpuInstanceRequestAdapter(state->wgpuInstance, &adapterOpts, adapterCallbackInfo);
-
-#if !defined(__EMSCRIPTEN__)
-  while (!adapterResult.done)
-  {
-    wgpuInstanceProcessEvents(state->wgpuInstance);
-  }
-#endif
+  waitFor(state->wgpuInstance,
+    wgpuInstanceRequestAdapter(state->wgpuInstance, &adapterOpts, adapterCallbackInfo),
+    adapterResult.done);
 
   if (!adapterResult.adapter)
   {
@@ -379,6 +393,8 @@ void WebGPUDevice::initWebGPU()
   // Request device
   DeviceResult deviceResult;
 
+  WGPUDeviceDescriptor deviceDesc{};
+#if !defined(__EMSCRIPTEN__)
   static const char* kDisabledToggles[] = { "lazy_clear_resource_on_first_use" };
   WGPUDawnTogglesDescriptor togglesDesc{};
   togglesDesc.chain.next = nullptr;
@@ -387,9 +403,8 @@ void WebGPUDevice::initWebGPU()
   togglesDesc.enabledToggles = nullptr;
   togglesDesc.disabledToggleCount = 1;
   togglesDesc.disabledToggles = kDisabledToggles;
-
-  WGPUDeviceDescriptor deviceDesc{};
   deviceDesc.nextInChain = &togglesDesc.chain;
+#endif
 
   deviceDesc.label = WGPUStringView{ "anari_webgpu_device", strlen("anari_webgpu_device") };
   deviceDesc.requiredFeatureCount = 0;
@@ -413,14 +428,9 @@ void WebGPUDevice::initWebGPU()
   deviceCallbackInfo.callback = deviceCallback;
   deviceCallbackInfo.userdata1 = &deviceResult;
   deviceCallbackInfo.userdata2 = nullptr;
-  wgpuAdapterRequestDevice(state->wgpuAdapter, &deviceDesc, deviceCallbackInfo);
-
-#if !defined(__EMSCRIPTEN__)
-  while (!deviceResult.done)
-  {
-    wgpuInstanceProcessEvents(state->wgpuInstance);
-  }
-#endif
+  waitFor(state->wgpuInstance,
+    wgpuAdapterRequestDevice(state->wgpuAdapter, &deviceDesc, deviceCallbackInfo),
+    deviceResult.done);
 
   if (!deviceResult.device)
   {

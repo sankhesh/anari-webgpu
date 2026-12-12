@@ -17,6 +17,25 @@ typedef struct WGPUQueueImpl *WGPUQueue;
 
 namespace anari_webgpu {
 
+#if defined(__EMSCRIPTEN__)
+struct InlineTaskQueue
+{
+  InlineTaskQueue(size_t) {}
+
+  template <class F>
+  helium::tasking::Future enqueue(F &&f)
+  {
+    std::packaged_task<void()> task(std::forward<F>(f));
+    helium::tasking::Future future = task.get_future();
+    task();
+    return future;
+  }
+
+  void flush() {}
+  bool onWorkerThread() const { return false; }
+};
+#endif
+
 struct WebGPUDeviceGlobalState : public helium::BaseGlobalDeviceState
 {
   // WebGPU state available to all objects.
@@ -35,7 +54,11 @@ struct WebGPUDeviceGlobalState : public helium::BaseGlobalDeviceState
 
   uint64_t uploadedBytes{0};
 
+#if defined(__EMSCRIPTEN__)
+  InlineTaskQueue taskQueue{64};
+#else
   helium::tasking::TaskQueue taskQueue{64};
+#endif
   RenderingSemaphore renderingSemaphore;
 
   WebGPUDeviceGlobalState(ANARIDevice d);
