@@ -55,7 +55,7 @@ find_package(anari REQUIRED)
 option(WEBGPU_BACKEND "WebGPU backend implementation: wgpu-native, dawn, or emscripten" "")
 
 if(EMSCRIPTEN)
-  message(STATUS "Building for Emscripten - using built-in WebGPU support")
+  message(STATUS "Building for Emscripten - using the emdawnwebgpu port")
   set(WEBGPU_BACKEND "emscripten")
 endif()
 message(STATUS "WebGPU backend: ${WEBGPU_BACKEND}")
@@ -99,6 +99,9 @@ find_package(SlangKit 0.1 QUIET)
 if(NOT SlangKit_FOUND)
   include(FetchContent)
   set(SLANGKIT_BUILD_TOOLS ON)
+  if(EMSCRIPTEN)
+    set_property(GLOBAL PROPERTY TARGET_SUPPORTS_SHARED_LIBS FALSE)
+  endif()
   FetchContent_Declare(SlangKit
     GIT_REPOSITORY https://github.com/sankhesh/SlangKit.git
     GIT_TAG c1e1ab9d84023b4701427b3ac3aaa3251c03e6b6)
@@ -137,17 +140,25 @@ target_include_directories(anari_webgpu_shaders PUBLIC "${CMAKE_CURRENT_LIST_DIR
                                                 PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(anari_webgpu_shaders PUBLIC SlangKit::SlangKit)
 
-add_executable(anari_webgpu_generate_wgsl tools/GenerateWGSL.cpp)
-target_link_libraries(anari_webgpu_generate_wgsl PRIVATE anari_webgpu_shaders)
-add_custom_target(anari_webgpu_update_wgsl
-  COMMAND anari_webgpu_generate_wgsl "${_generated_dir}"
-  COMMENT "Regenerating generated/*.wgsl from shaders/*.slang"
-  VERBATIM)
+if(NOT EMSCRIPTEN)
+  add_executable(anari_webgpu_generate_wgsl tools/GenerateWGSL.cpp)
+  target_link_libraries(anari_webgpu_generate_wgsl PRIVATE anari_webgpu_shaders)
+  add_custom_target(anari_webgpu_update_wgsl
+    COMMAND anari_webgpu_generate_wgsl "${_generated_dir}"
+    COMMENT "Regenerating generated/*.wgsl from shaders/*.slang"
+    VERBATIM)
+endif()
 
 # Build device target
 
+if(EMSCRIPTEN)
+  set(_library_type STATIC)
+else()
+  set(_library_type SHARED)
+endif()
+
 add_library(
-  ${PROJECT_NAME} SHARED
+  ${PROJECT_NAME} ${_library_type}
   WebGPUDevice.cpp
   WebGPUDeviceGlobalState.cpp
   WebGPULibrary.cpp
@@ -177,7 +188,8 @@ target_compile_definitions(
 
 # Link WebGPU
 if(EMSCRIPTEN)
-  target_compile_options(${PROJECT_NAME} PRIVATE "-sUSE_WEBGPU=1")
+  target_compile_options(${PROJECT_NAME} PRIVATE "--use-port=emdawnwebgpu")
+  target_link_options(${PROJECT_NAME} INTERFACE "--use-port=emdawnwebgpu")
 elseif(WEBGPU_BACKEND STREQUAL "dawn")
   message(STATUS "Using Dawn via CMake package")
   target_link_libraries(${PROJECT_NAME} PRIVATE dawn::webgpu_dawn)
@@ -228,7 +240,7 @@ anari_generate_queries(
 
 # Tests
 option(BUILD_TESTS "Build test executables" ON)
-if(BUILD_TESTS)
+if(BUILD_TESTS AND NOT EMSCRIPTEN)
   enable_testing()
   add_subdirectory(tests)
 endif()
@@ -244,7 +256,7 @@ install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/anari-webgpu/licenses
 
 option(BUILD_WEBGPU_EXAMPLE "Build the example application" ON)
 
-if(BUILD_WEBGPU_EXAMPLE)
+if(BUILD_WEBGPU_EXAMPLE AND NOT EMSCRIPTEN)
   add_executable(anari_webgpu_example examples/render_triangle.cpp)
   target_link_libraries(anari_webgpu_example PRIVATE anari::anari)
   target_include_directories(anari_webgpu_example
@@ -280,4 +292,12 @@ if(BUILD_WEBGPU_EXAMPLE)
   else()
     message(STATUS "anari-webgpu: netCDF not found — skipping exodus_disk_demo")
   endif()
+endif()
+
+# Live browser demo
+
+option(BUILD_WEBGPU_LIVE_DEMO "Build the live browser demo (Emscripten only)" ON)
+
+if(BUILD_WEBGPU_LIVE_DEMO AND EMSCRIPTEN)
+  add_subdirectory(site/live)
 endif()

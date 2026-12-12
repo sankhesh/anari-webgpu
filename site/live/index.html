@@ -1,0 +1,142 @@
+<!doctype html>
+<!-- Copyright 2026 The anari-webgpu Authors -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>anari-webgpu live</title>
+<style>
+  body { margin: 0; padding: 16px; background: #14161a; color: #d8dce3;
+    font: 14px/1.4 system-ui, sans-serif; }
+  main { max-width: 800px; margin: 0 auto; }
+  canvas { display: block; width: 100%; height: auto; background: #000;
+    border-radius: 6px; cursor: grab; touch-action: none; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    margin: 12px 0; }
+  button { background: #262a31; color: inherit; border: 1px solid #3a3f49;
+    border-radius: 4px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  button[aria-pressed="true"] { background: #2f5fd0; border-color: #2f5fd0; }
+  #status { margin-left: auto; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+  <canvas id="view" width="800" height="600"></canvas>
+  <div class="bar">
+    <button data-scene="0" aria-pressed="true">PBR spheres</button>
+    <button data-scene="1" aria-pressed="false">Volume</button>
+    <button data-scene="2" aria-pressed="false">Round geometry</button>
+    <label><input id="spin" type="checkbox" checked> Auto-rotate</label>
+    <span id="status">Loading</span>
+  </div>
+  <p>Rendered by the anari-webgpu ANARI device compiled to WebAssembly.
+    Drag to orbit, scroll to zoom.</p>
+</main>
+<script src="live.js"></script>
+<script>
+(async () => {
+  const status = document.getElementById('status');
+  const canvas = document.getElementById('view');
+  const context = canvas.getContext('2d');
+  const params = new URLSearchParams(location.search);
+  const fail = (message) => { status.textContent = message; };
+
+  if (!navigator.gpu)
+    console.warn('[live] navigator.gpu is not available');
+
+  let live;
+  try {
+    live = await createLive();
+  } catch (e) {
+    fail('This browser cannot run the demo (' + e.message + ')');
+    return;
+  }
+  const call = (name, ret, types, args) =>
+    live.ccall(name, ret, types, args, { async: true });
+
+  const gpu = await call('live_init', 'number', ['number', 'number'],
+    [canvas.width, canvas.height]);
+  if (gpu < 0) {
+    fail('Failed to create the ANARI device');
+    return;
+  }
+  const path = gpu ? 'WebGPU' : 'software fallback';
+
+  const distances = [4.2, 3.2, 4.2];
+  const view = { azimuth: 0.6, elevation: 0.35, distance: 4.2 };
+  let scene = Number(params.get('scene') || 0);
+  let wantedScene = scene;
+  let dirty = true;
+  let frames = 0;
+  const spin = document.getElementById('spin');
+  if (params.has('still'))
+    spin.checked = false;
+
+  const selectScene = (index) => {
+    wantedScene = index;
+    dirty = true;
+    for (const b of document.querySelectorAll('button[data-scene]'))
+      b.setAttribute('aria-pressed', String(Number(b.dataset.scene) === index));
+  };
+  for (const b of document.querySelectorAll('button[data-scene]'))
+    b.addEventListener('click', () => selectScene(Number(b.dataset.scene)));
+
+  let drag = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    drag = { x: e.clientX, y: e.clientY };
+    canvas.setPointerCapture(e.pointerId);
+    spin.checked = false;
+  });
+  canvas.addEventListener('pointerup', () => { drag = null; });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drag)
+      return;
+    view.azimuth -= (e.clientX - drag.x) * 0.01;
+    view.elevation = Math.max(-1.5,
+      Math.min(1.5, view.elevation + (e.clientY - drag.y) * 0.01));
+    drag = { x: e.clientX, y: e.clientY };
+    dirty = true;
+  });
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    view.distance = Math.max(1.5,
+      Math.min(12, view.distance * Math.exp(e.deltaY * 0.001)));
+    dirty = true;
+  }, { passive: false });
+
+  const frame = async () => {
+    if (spin.checked) {
+      view.azimuth += 0.005;
+      dirty = true;
+    }
+    if (dirty) {
+      dirty = false;
+      if (wantedScene !== scene || frames === 0) {
+        scene = wantedScene;
+        view.distance = distances[scene];
+        await call('live_scene', 'number', ['number'], [scene]);
+      }
+      const start = performance.now();
+      const pixels = await call('live_render', 'number',
+        ['number', 'number', 'number'],
+        [view.azimuth, view.elevation, view.distance]);
+      if (pixels) {
+        const bytes = canvas.width * canvas.height * 4;
+        const data = new Uint8ClampedArray(bytes);
+        data.set(live.HEAPU8.subarray(pixels, pixels + bytes));
+        context.putImageData(
+          new ImageData(data, canvas.width, canvas.height), 0, 0);
+      }
+      const ms = performance.now() - start;
+      frames++;
+      status.textContent = path + ' | ' + ms.toFixed(1) + ' ms/frame';
+      document.body.dataset.frames = frames;
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
