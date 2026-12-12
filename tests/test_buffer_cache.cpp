@@ -270,6 +270,7 @@ int main() {
   anariGetProperty(d, d, "webgpu.device", ANARI_VOID_POINTER, &gpu, sizeof(gpu), ANARI_WAIT);
   if (!gpu) {
     printf("No WebGPU device; skipping.\n");
+    anariUnloadLibrary(lib);
     return 77;
   }
   const uint64_t all = r.uploaded;

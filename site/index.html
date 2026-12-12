@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>anari-webgpu</title>
+<meta name="description" content="An ANARI rendering device built on WebGPU: one device for macOS, Linux, Windows and the browser.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <nav>
+    <a class="brand" href="./">anari-webgpu</a>
+    <a href="#platforms">Platforms</a>
+    <a href="#live">Live render</a>
+    <a href="#gallery">Gallery</a>
+    <a href="#start">Get started</a>
+    <a href="https://github.com/sankhesh/anari-webgpu">GitHub</a>
+  </nav>
+</header>
+
+<main>
+<section class="hero">
+  <h1>The ANARI device that also runs in your browser</h1>
+  <p class="lead">anari-webgpu renders <a href="https://www.khronos.org/anari/">ANARI</a>
+  scenes with <a href="https://www.w3.org/TR/webgpu/">WebGPU</a>. WebGPU runs on
+  Metal, Vulkan and Direct3D 12 and in web browsers, so the same device and the
+  same shaders draw your scene on macOS, Linux, Windows and the web, on any
+  vendor's GPU. Of the ANARI devices listed by the ANARI SDK, it is the only one
+  we know of that also runs in a web browser.</p>
+  <p class="actions">
+    <a class="button" href="#start">Get started</a>
+    <a class="button secondary" href="#live">See it render in this page</a>
+  </p>
+</section>
+
+<section id="platforms">
+  <h2>Where it runs</h2>
+  <p>An ANARI application loads the device by name and does not change from one
+  platform to the next. The device asks WebGPU for a GPU, and WebGPU talks to
+  whatever the platform provides.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Platform</th><th>Under WebGPU</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>macOS, Apple silicon and Intel</td><td>Metal</td><td>Built and tested on every pull request</td></tr>
+      <tr><td>Linux x86_64</td><td>Vulkan</td><td>Built and tested on every pull request</td></tr>
+      <tr><td>Windows x86_64</td><td>Direct3D 12</td><td>Built and tested on every pull request</td></tr>
+      <tr><td>Web browsers</td><td>The browser's WebGPU, from WebAssembly</td><td>Built on every pull request; the render below is that build</td></tr>
+      <tr><td>No GPU at all</td><td>Built-in software renderer</td><td>Most of the test suite runs this way</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>When no WebGPU device is available at run time, the device draws the same
+  scene on the CPU. Headless servers and CI machines still produce images, and
+  an application does not need a second code path for them.</p>
+</section>
+
+<section id="live">
+  <h2>Live render</h2>
+  <p>The frame below is not a video. It is the device itself, compiled to
+  WebAssembly, rendering an ANARI scene with your browser's WebGPU each time
+  the camera moves. Drag to orbit and scroll to zoom.</p>
+  <div class="live">
+    <iframe src="live/" title="anari-webgpu rendering in the browser" loading="lazy"></iframe>
+  </div>
+  <p class="note">This needs a browser with WebGPU, such as current Chrome or
+  Edge. Without it the device falls back to its software renderer, which is
+  slower but draws the same scenes.
+  <a href="live/">Open the live render on its own page.</a></p>
+</section>
+
+<section id="features">
+  <h2>What it renders</h2>
+  <div class="cards">
+    <div class="card"><h3>Surfaces</h3><p>Triangles and quads, and spheres, cylinders, cones and curves that are ray cast per pixel, so their silhouettes, depth and normals are exact at any zoom.</p></div>
+    <div class="card"><h3>Materials and lights</h3><p><code>matte</code> and <code>physicallyBased</code> materials with image, primitive and transform samplers, lit by up to 32 directional, point and spot lights.</p></div>
+    <div class="card"><h3>Volumes</h3><p>Structured regular fields with 1D transfer functions, ray marched against the surface depth with empty-space skipping.</p></div>
+    <div class="card"><h3>Frame channels</h3><p>Color and depth, plus primitive, object and instance ids, normals and albedo for picking and compositing.</p></div>
+    <div class="card"><h3>Programmable shading</h3><p>Replace a material, a lighting model or a shader hook with a <a href="https://shader-slang.org">Slang</a> type at run time, through the interfaces shared with VTK in <a href="https://github.com/sankhesh/SlangKit">SlangKit</a>.</p></div>
+    <div class="card"><h3>Interactive updates</h3><p>Scene data stays on the GPU between frames. A frame that only moves the camera, a light or an instance uploads nothing.</p></div>
+  </div>
+</section>
+
+<section id="gallery">
+  <h2>Gallery</h2>
+  <p>Rendered by the example programs in the repository on the GPU path.</p>
+  <div class="gallery">
+    <figure><a href="images/pbr-spheres.jpg"><img src="images/pbr-spheres.jpg" alt="Five spheres from dielectric to metal on a ground plane" loading="lazy"></a><figcaption>Physically based materials from dielectric to metal, three lights (<code>pbr_surface_demo</code>)</figcaption></figure>
+    <figure><a href="images/volume.jpg"><img src="images/volume.jpg" alt="A volume rendered with a transfer function" loading="lazy"></a><figcaption>A procedural scalar field through a 1D transfer function (<code>scivis_volume_demo</code>)</figcaption></figure>
+    <figure><a href="images/isosurface.jpg"><img src="images/isosurface.jpg" alt="An orange isosurface of temperature" loading="lazy"></a><figcaption>A temperature isosurface from the <code>disk_out_ref</code> Exodus dataset (<code>exodus_disk_demo</code>)</figcaption></figure>
+    <figure><a href="images/matte-spheres.jpg"><img src="images/matte-spheres.jpg" alt="Five matte spheres" loading="lazy"></a><figcaption>Matte spheres under a directional light (<code>surface_demo_simple</code>)</figcaption></figure>
+  </div>
+</section>
+
+<section id="start">
+  <h2>Get started</h2>
+  <h3>Build</h3>
+  <p>You need CMake 3.22, a C++17 compiler, Python 3, an installed
+  <a href="https://github.com/KhronosGroup/ANARI-SDK">ANARI SDK</a> and a
+  <a href="https://github.com/google/dawn/releases">Dawn release package</a>.
+  CMake fetches SlangKit and Slang.</p>
+<pre><code>cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWEBGPU_BACKEND=dawn \
+  "-DCMAKE_PREFIX_PATH=&lt;anari-sdk-install&gt;;&lt;dawn-package&gt;"
+cmake --build build
+ctest --test-dir build --output-on-failure</code></pre>
+
+  <h3>Use it from an application</h3>
+  <p>Put the directory that holds the device library on the path ANARI searches,
+  then load it by name. Everything after that is the standard ANARI API.</p>
+<pre><code>ANARILibrary library = anariLoadLibrary("webgpu", statusFunc, nullptr);
+ANARIDevice device = anariNewDevice(library, "default");
+anariCommitParameters(device, device);
+
+// Build a world, a camera, a renderer and a frame as with any ANARI device.
+
+anariRenderFrame(device, frame);
+anariFrameReady(device, frame, ANARI_WAIT);
+const void *pixels = anariMapFrame(device, frame, "channel.color",
+    &amp;width, &amp;height, &amp;pixelType);</code></pre>
+  <p>Applications that already speak ANARI select the device with the library
+  name <code>webgpu</code>. VTK does through its ANARI rendering module.</p>
+
+  <h3>Change the shading</h3>
+  <p>Give a material a Slang module and name the type that replaces part of the
+  shader. Its fields become parameters of the material.</p>
+<pre><code>const char *module = R"(
+module my_materials;
+import slangkit_shading;
+public struct Tinted : IMaterial {
+  float4 tint;
+  public MaterialSample evaluate(SurfaceSample s) {
+    MaterialSample m = HostDrivenMaterial().evaluate(s);
+    m.baseColor *= tint.rgb;
+    return m;
+  }
+};)";
+float tint[] = {1.f, 0.5f, 0.5f, 1.f};
+anariSetParameter(device, material, "slang.source", ANARI_STRING, module);
+anariSetParameter(device, material, "slang.material", ANARI_STRING, "Tinted");
+anariSetParameter(device, material, "slang.material.tint", ANARI_FLOAT32_VEC4, tint);
+anariCommitParameters(device, material);</code></pre>
+
+  <h3>Read more</h3>
+  <ul>
+    <li><a href="https://github.com/sankhesh/anari-webgpu#readme">README</a>: supported objects, frame channels, the rendering passes and shading overrides</li>
+    <li><a href="https://github.com/sankhesh/anari-webgpu/blob/main/COMPATIBILITY.md">Compatibility</a>: what the device promises and what it is tested with</li>
+    <li><a href="https://github.com/sankhesh/anari-webgpu/blob/main/CONTRIBUTING.md">Contributing</a></li>
+    <li><a href="https://github.com/sankhesh/anari-webgpu/releases">Releases</a></li>
+  </ul>
+</section>
+</main>
+
+<footer>
+  <p>anari-webgpu is open source under the Apache License 2.0.
+  ANARI and the ANARI logo are trademarks of the Khronos Group Inc.</p>
+</footer>
+</body>
+</html>

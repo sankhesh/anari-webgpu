@@ -6,8 +6,17 @@
 #include <cstdio>
 #include <cstdint>
 static void statusFunc(const void *, ANARIDevice, ANARIObject, ANARIDataType, ANARIStatusSeverity, ANARIStatusCode, const char *) {}
+static ANARILibrary g_library = nullptr;
+
+static ANARILibrary library()
+{
+  if (!g_library)
+    g_library = anariLoadLibrary("webgpu", statusFunc, nullptr);
+  return g_library;
+}
+
 static ANARIDevice createTestDevice() {
-  ANARILibrary lib = anariLoadLibrary("webgpu", statusFunc, nullptr); assert(lib);
+  ANARILibrary lib = library(); assert(lib);
   ANARIDevice dev = anariNewDevice(lib, "default"); assert(dev); return dev;
 }
 static void test_pbr_roughness_sweep() {
@@ -115,5 +124,5 @@ int main() {
   printf("=== PBR Rendering Tests ===\n");
   test_pbr_roughness_sweep(); test_pbr_metallic(); test_pbr_normal_map(); test_emissive_material();
   // TODO: add test for clearcoat and sheen PBR extensions
-  printf("All PBR rendering tests passed.\n"); return 0;
+  printf("All PBR rendering tests passed.\n"); anariUnloadLibrary(g_library); return 0;
 }

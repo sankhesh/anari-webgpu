@@ -14,9 +14,18 @@ struct TestScene {
   ANARIDevice device; ANARIWorld world; ANARICamera camera; ANARIRenderer renderer; ANARIFrame frame; int width, height;
 };
 
+static ANARILibrary g_library = nullptr;
+
+static ANARILibrary library()
+{
+  if (!g_library)
+    g_library = anariLoadLibrary("webgpu", statusFunc, nullptr);
+  return g_library;
+}
+
 static TestScene createBasicTriangleScene(int w, int h, ANARIDataType colorArrayType = ANARI_FLOAT32_VEC4, const void *colorArrayData = nullptr, bool colorAttribute = true, const char *colorParam = "vertex.color", const float *samplerOffset = nullptr) {
   TestScene s{}; s.width = w; s.height = h;
-  ANARILibrary lib = anariLoadLibrary("webgpu", statusFunc, nullptr); assert(lib);
+  ANARILibrary lib = library(); assert(lib);
   s.device = anariNewDevice(lib, "default"); assert(s.device);
   float vertices[] = {-0.5f,-0.5f,-2.0f, 0.5f,-0.5f,-2.0f, 0.0f,0.5f,-2.0f};
   float colors[] = {1,0,0,1, 0,1,0,1, 0,0,1,1};
@@ -175,5 +184,5 @@ static void test_resolution_variants() {
 int main() {
   printf("=== Triangle Rendering Tests ===\n");
   test_framebuffer_valid(); test_triangle_visible(); test_depth_buffer(); test_vertex_color_types(); test_image_sampler(); test_resolution_variants();
-  printf("All triangle rendering tests passed.\n"); return 0;
+  printf("All triangle rendering tests passed.\n"); anariUnloadLibrary(g_library); return 0;
 }

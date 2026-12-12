@@ -12,8 +12,17 @@ static void statusFunc(const void *, ANARIDevice, ANARIObject,
     ANARIDataType, ANARIStatusSeverity, ANARIStatusCode,
     const char *) {}
 
+static ANARILibrary g_library = nullptr;
+
+static ANARILibrary library()
+{
+  if (!g_library)
+    g_library = anariLoadLibrary("webgpu", statusFunc, nullptr);
+  return g_library;
+}
+
 static ANARIDevice createTestDevice() {
-  ANARILibrary lib = anariLoadLibrary("webgpu", statusFunc, nullptr);
+  ANARILibrary lib = library();
   assert(lib);
   ANARIDevice dev = anariNewDevice(lib, "default");
   assert(dev);
@@ -129,5 +138,6 @@ int main() {
   test_multiple_lights();
   test_point_light();
   printf("All light tests passed.\n");
+  anariUnloadLibrary(g_library);
   return 0;
 }

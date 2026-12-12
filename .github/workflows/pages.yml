@@ -1,0 +1,111 @@
+# Copyright 2026 The anari-webgpu Authors
+# SPDX-License-Identifier: Apache-2.0
+
+name: Website
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/pages.yml
+      - site/**
+      - CMakeLists.txt
+      - "**.cpp"
+      - "**.h"
+      - generated/**
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  EMSDK_VERSION: 7.0.5
+  ANARI_SDK_REF: e4d19875ee00072569b3e09ac2c957d7de5d6e6a
+
+jobs:
+  build:
+    name: Build the site and the live render
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Emscripten
+        run: |
+          git clone -q --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+
+      - name: Restore the ANARI SDK for WebAssembly
+        id: anari-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/anari-wasm
+          key: anari-sdk-wasm-${{ env.ANARI_SDK_REF }}-emsdk-${{ env.EMSDK_VERSION }}-1
+
+      - name: Build the ANARI SDK for WebAssembly
+        if: steps.anari-cache.outputs.cache-hit != 'true'
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          git init -q "$RUNNER_TEMP/anari-sdk"
+          git -C "$RUNNER_TEMP/anari-sdk" fetch -q --depth 1 \
+            https://github.com/KhronosGroup/ANARI-SDK.git "$ANARI_SDK_REF"
+          git -C "$RUNNER_TEMP/anari-sdk" checkout -q FETCH_HEAD
+          emcmake cmake -S "$RUNNER_TEMP/anari-sdk" -B "$RUNNER_TEMP/anari-build" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF \
+            -DBUILD_VIEWER=OFF -DBUILD_CTS=OFF -DBUILD_HELIDE_DEVICE=OFF \
+            -DBUILD_DEBUG_DEVICE=OFF -DBUILD_SINK_DEVICE=OFF \
+            -DINSTALL_VIEWER_LIBRARY=OFF -DANARI_FRONTEND_CATCH_EXCEPTIONS=OFF
+          cmake --build "$RUNNER_TEMP/anari-build" --parallel
+          cmake --install "$RUNNER_TEMP/anari-build" --prefix "$RUNNER_TEMP/anari-wasm"
+
+      - name: Build the live render
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          emcmake cmake -S . -B build-wasm -DCMAKE_BUILD_TYPE=Release \
+            -DANARI_WEBGPU_LIVE_ASYNC=ASYNCIFY \
+            "-DCMAKE_PREFIX_PATH=$RUNNER_TEMP/anari-wasm" \
+            -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH
+          cmake --build build-wasm --parallel
+
+      - name: Assemble the site
+        run: |
+          mkdir -p _site/live
+          cp site/index.html site/style.css _site/
+          cp -r site/images _site/images
+          cp build-wasm/live/index.html build-wasm/live/live.js \
+            build-wasm/live/live.wasm _site/live/
+          touch _site/.nojekyll
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

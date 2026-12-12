@@ -6,8 +6,17 @@
 #include <cmath>
 #include <cstdio>
 static void statusFunc(const void *, ANARIDevice, ANARIObject, ANARIDataType, ANARIStatusSeverity, ANARIStatusCode, const char *) {}
+static ANARILibrary g_library = nullptr;
+
+static ANARILibrary library()
+{
+  if (!g_library)
+    g_library = anariLoadLibrary("webgpu", statusFunc, nullptr);
+  return g_library;
+}
+
 static ANARIDevice createTestDevice() {
-  ANARILibrary lib = anariLoadLibrary("webgpu", statusFunc, nullptr); assert(lib);
+  ANARILibrary lib = library(); assert(lib);
   ANARIDevice dev = anariNewDevice(lib, "default"); assert(dev); return dev;
 }
 static ANARISurface createTriangleSurface(ANARIDevice dev, float r, float g, float b) {
@@ -131,5 +140,5 @@ static void test_transform_hierarchy() {
 int main() {
   printf("=== glTF-style Scene Tests ===\n");
   test_instanced_geometry(); test_multi_material_scene(); test_transform_hierarchy();
-  printf("All glTF scene tests passed.\n"); return 0;
+  printf("All glTF scene tests passed.\n"); anariUnloadLibrary(g_library); return 0;
 }

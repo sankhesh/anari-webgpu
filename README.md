@@ -1,15 +1,38 @@
-# ANARI WebGPU Device
+# anari-webgpu
 
-An [ANARI](https://www.khronos.org/anari/) device implementation that uses
-[WebGPU](https://www.w3.org/TR/webgpu/) as its rendering backend. The device
-follows the same helium-based architecture as the example devices in the ANARI
-SDK and can be loaded at runtime by any ANARI application via the library name
-`"webgpu"`.
+[![CI](https://github.com/sankhesh/anari-webgpu/actions/workflows/ci.yml/badge.svg)](https://github.com/sankhesh/anari-webgpu/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/sankhesh/anari-webgpu/actions/workflows/codeql.yml/badge.svg)](https://github.com/sankhesh/anari-webgpu/actions/workflows/codeql.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-When a WebGPU-capable GPU is available (through **wgpu-native** or **Dawn**),
-geometry is rasterized on the GPU. If no WebGPU implementation is found at build
-time or at runtime, the device automatically falls back to a built-in software
-rasterizer so that scenes can still be rendered without a GPU.
+An [ANARI](https://www.khronos.org/anari/) device that renders with
+[WebGPU](https://www.w3.org/TR/webgpu/). WebGPU sits on top of Metal, Vulkan
+and Direct3D 12, so one device and one set of shaders cover macOS, Linux and
+Windows on any vendor's GPU. Any ANARI application loads it by the library
+name `"webgpu"`.
+
+- **Desktop and web from one code base.** The same sources build a native
+  device and a WebAssembly one that renders with the browser's WebGPU. Of the
+  ANARI devices the ANARI SDK lists, it is the only one we know of that runs
+  in a browser.
+- **One code path for every GPU.** Surfaces, round geometry and volumes are
+  rendered in WebGPU compute passes. Nothing is specific to a vendor or an
+  operating system.
+- **Runs without a GPU.** When no WebGPU device is available at run time, a
+  built-in software renderer draws the same scene, so headless machines and
+  CI still produce images.
+- **Programmable shading.** Materials, lighting models and hooks can be
+  replaced with [Slang](https://shader-slang.org) types at run time, through
+  the interfaces the device shares with VTK in
+  [SlangKit](https://github.com/sankhesh/SlangKit).
+
+Website, gallery and live renders: <https://sankhesh.github.io/anari-webgpu/>
+
+| Platform | GPU API under WebGPU | Tested in CI |
+|----------|----------------------|--------------|
+| macOS arm64 and x86_64 | Metal | Yes |
+| Linux x86_64 | Vulkan | Yes |
+| Windows x86_64 | Direct3D 12 | Yes |
+| Web browsers (WebAssembly) | The browser's WebGPU | Built in CI; see the live render on the website |
 
 ## Supported ANARI object types
 
@@ -25,81 +48,78 @@ rasterizer so that scenes can still be rendered without a GPU.
 | Renderer       | `default`                                                 |
 | Instance       | `transform`                                               |
 
-## Dependencies
-
-The following must be available before building.
-
-| Dependency | Minimum version | Notes |
-|------------|-----------------|-------|
-| CMake      | 3.16            |       |
-| C++17 compiler | GCC 9+, Clang 10+, MSVC 2019+ | |
-| ANARI SDK  | 0.16.0          | Provides the `anari` CMake package (headers, helium framework, and the `anari_generate_queries` CMake function) |
-| **One of:**                             |||
-| wgpu-native | 0.19+          | Preferred native WebGPU backend. Download from https://github.com/gfx-rs/wgpu-native/releases |
-| Dawn       | latest          | Google's WebGPU implementation. Build from https://dawn.googlesource.com/dawn |
-| Emscripten | 3.1+            | For browser/WASM builds; WebGPU support is built-in |
-
-> **Note:** If neither wgpu-native nor Dawn is available, the project still
-> compiles and links using a bundled header stub. The device will work in
-> software-rasterization mode only.
-
 ## Building
 
-### 1. Install the ANARI SDK
+You need:
 
-If you have already built and installed the ANARI SDK, make sure the install
-prefix is in your `CMAKE_PREFIX_PATH`, or pass `-Danari_DIR=<path>` when
-configuring.
+| Dependency | Version | Notes |
+|------------|---------|-------|
+| CMake | 3.22 or newer | |
+| C++17 compiler | GCC, Clang, Apple Clang or MSVC | |
+| Python 3 | | Used by the ANARI SDK's code generator at configure time |
+| [ANARI SDK](https://github.com/KhronosGroup/ANARI-SDK) | 0.17.0 (`next_release`) | Provides the `anari` CMake package and helium |
+| [Dawn](https://dawn.googlesource.com/dawn) | A recent [release package](https://github.com/google/dawn/releases) | The WebGPU implementation. CI uses `v20261210.185708` |
+| [SlangKit](https://github.com/sankhesh/SlangKit) | Fetched by CMake | Downloads its pinned Slang release |
 
-### 2. Configure with CMake
-
-```bash
-# --- Option A: software-only (no WebGPU library required) ---
-cmake --preset default
-
-# --- Option B: with wgpu-native ---
-export WGPU_NATIVE_DIR=/path/to/wgpu-native
-cmake --preset wgpu-native
-
-# --- Option C: with Dawn ---
-export DAWN_DIR=/path/to/dawn/install
-cmake --preset dawn
-
-# --- Option D: manual configuration ---
-cmake -B ../bld/manual -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DWGPU_NATIVE_DIR=/path/to/wgpu-native \
-  -Danari_DIR=/path/to/anari-sdk/install/lib/cmake/anari-0.16.0
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWEBGPU_BACKEND=dawn \
+  "-DCMAKE_PREFIX_PATH=<anari-sdk-install>;<dawn-package>"
+cmake --build build
+ctest --test-dir build --output-on-failure
+cmake --install build --prefix <prefix>
 ```
 
-### 3. Build
+The build produces the device library, `anari_library_webgpu`, and a few
+example programs. The install puts the library next to the SlangKit and Slang
+libraries it loads.
 
-```bash
-cmake --build ../bld/default      # or whichever preset you chose
+Most tests set `ANARI_WEBGPU_DISABLE=1` and check the software renderer, so
+they pass on a machine without a GPU. `test_slang_material` and
+`test_buffer_cache` need a GPU device and are reported as skipped without
+one.
+
+Configure stops if it finds no WebGPU implementation. It uses Dawn when
+`find_package(Dawn)` succeeds, and otherwise looks for
+[wgpu-native](https://github.com/gfx-rs/wgpu-native) under
+`WGPU_NATIVE_DIR`; set `WEBGPU_BACKEND` to `dawn` or `wgpu-native` to insist
+on one. The wgpu-native path is not tested. A build linked to Dawn still
+renders on a machine without a GPU, through the software renderer.
+
+## Building for the web
+
+With [Emscripten](https://emscripten.org) 7.0.5 and an ANARI SDK built as
+static libraries for it, the same sources build a static device and the live
+render in `site/live`:
+
+```sh
+emcmake cmake -S . -B build-wasm -DCMAKE_BUILD_TYPE=Release \
+  "-DCMAKE_PREFIX_PATH=<anari-sdk-wasm-install>" \
+  -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH
+cmake --build build-wasm
+python3 -m http.server -d build-wasm/live
 ```
 
-The build produces:
+`.github/workflows/pages.yml` has the SDK's configure options. In the browser
+the device renders on the calling thread and waits for the GPU through JSPI
+(the default) or Asyncify (`-DANARI_WEBGPU_LIVE_ASYNC=ASYNCIFY`), so a page
+needs no threads and no cross-origin isolation headers. `anariLoadLibrary`
+cannot load a static device; `site/live/live.cpp` shows how to create it from
+the library's entry point. Shading overrides are not available there, because
+the Slang compiler is not part of the web build.
 
-- `libanari_webgpu.so` (Linux) / `libanari_webgpu.dylib` (macOS) / `anari_webgpu.dll` (Windows) — the ANARI device library
-- `anari_webgpu_example` — a small demo that renders a colored triangle to a PPM file
+## Running the examples
 
-### 4. Install (optional)
+```sh
+# Let ANARI find the device library
+export LD_LIBRARY_PATH=build:<anari-sdk-install>/lib:$LD_LIBRARY_PATH      # Linux
+export DYLD_LIBRARY_PATH=build:<anari-sdk-install>/lib:$DYLD_LIBRARY_PATH  # macOS
 
-```bash
-cmake --install ../bld/default --prefix /desired/install/path
+./build/anari_webgpu_example   # writes triangle.ppm
+./build/pbr_surface_demo       # physically based spheres
+./build/scivis_volume_demo     # a transfer-function volume
 ```
 
-## Running the example
-
-```bash
-# Make sure the device library is discoverable
-export LD_LIBRARY_PATH=../bld/default:$LD_LIBRARY_PATH   # Linux
-# or
-export DYLD_LIBRARY_PATH=../bld/default:$DYLD_LIBRARY_PATH  # macOS
-
-./anari_webgpu_example
-# Writes triangle.ppm in the current directory
-```
+Set `ANARI_WEBGPU_DISABLE=1` to render with the software renderer.
 
 ## Using the device in your application
 
@@ -224,7 +244,7 @@ WebGPULibrary          (anari::LibraryImpl)
      │   └─ Group       (Object)  ← holds Surfaces, Volumes, Lights
      ├─ Surface         (Object)  ← Geometry + Material pair
      ├─ Geometry        (Object)  ← triangle, quad, sphere, cylinder, cone, curve
-     ├─ Material        (Object)  ← matte diffuse
+     ├─ Material        (Object)  ← matte, physicallyBased
      ├─ Camera          (Object)  ← perspective, orthographic
      ├─ Light           (Object)  ← directional, point, spot
      ├─ Renderer        (Object)  ← background color, ambient
@@ -348,12 +368,17 @@ When
 there (`anari_slang_raster/`, `anari_slang_pbr/`), which `skc --replay
 <bundle> -m my_materials.slang` recompiles with an edited module.
 
+## Project documents
+
+- [CONTRIBUTING.md](CONTRIBUTING.md): building, testing and what a pull
+  request needs
+- [COMPATIBILITY.md](COMPATIBILITY.md): what the device promises to
+  applications, and the platforms and dependency versions it is tested with
+- [CHANGELOG.md](CHANGELOG.md): changes an application could notice
+- [REVIEW.md](REVIEW.md): what a review checks
+- [SECURITY.md](SECURITY.md): reporting a vulnerability
+- [RELEASING.md](RELEASING.md): how a release is made
+
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE) for details.
-
-`external/webgpu/webgpu.h`, the stub used when no WebGPU implementation is
-found, is derived from
-[webgpu-native/webgpu-headers](https://github.com/webgpu-native/webgpu-headers)
-and stays under its BSD-3-Clause license; see
-[external/webgpu/LICENSE](external/webgpu/LICENSE).

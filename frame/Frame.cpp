@@ -8,6 +8,7 @@
 #include "spatial_field/SpatialField.h"
 #include "volume/Volume.h"
 #include "SlangKitWebGPU.h"
+#include "WebGPUWait.h"
 // std
 #include <algorithm>
 #include <chrono>
@@ -1509,14 +1510,10 @@ void Frame::render()
       mci.userdata1 = &mapCtx;
       uint64_t rbSize = aux ? auxStart + auxSize
           : colorBytes + (readDepth ? numPixels * sizeof(float) : 0);
-      wgpuBufferMapAsync(m_readbackBuffer, WGPUMapMode_Read, 0, rbSize, mci);
-      while (!mapCtx.done) {
-#if !defined(__EMSCRIPTEN__)
-        wgpuInstanceProcessEvents(state->wgpuInstance);
-#else
-        break;
-#endif
-      }
+      waitFor(state->wgpuInstance,
+          wgpuBufferMapAsync(
+              m_readbackBuffer, WGPUMapMode_Read, 0, rbSize, mci),
+          mapCtx.done);
       if (mapCtx.done && mapCtx.status == WGPUMapAsyncStatus_Success) {
         const float *mapped = (const float *)wgpuBufferGetConstMappedRange(
             m_readbackBuffer, 0, rbSize);

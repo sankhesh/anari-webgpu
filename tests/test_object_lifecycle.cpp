@@ -20,8 +20,17 @@ static void statusFunc(const void *, ANARIDevice, ANARIObject,
   }
 }
 
+static ANARILibrary g_library = nullptr;
+
+static ANARILibrary library()
+{
+  if (!g_library)
+    g_library = anariLoadLibrary("webgpu", statusFunc, nullptr);
+  return g_library;
+}
+
 static ANARIDevice createTestDevice() {
-  ANARILibrary lib = anariLoadLibrary("webgpu", statusFunc, nullptr);
+  ANARILibrary lib = library();
   assert(lib && "Failed to load webgpu library");
   ANARIDevice dev = anariNewDevice(lib, "default");
   assert(dev && "Failed to create device");
@@ -111,5 +120,6 @@ int main() {
   test_empty_commit();
   test_unknown_subtype();
   printf("All object lifecycle tests passed.\n");
+  anariUnloadLibrary(g_library);
   return 0;
 }

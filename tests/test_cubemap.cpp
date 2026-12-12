@@ -6,8 +6,17 @@
 #include <cstdio>
 #include <cstdint>
 static void statusFunc(const void *, ANARIDevice, ANARIObject, ANARIDataType, ANARIStatusSeverity, ANARIStatusCode, const char *) {}
+static ANARILibrary g_library = nullptr;
+
+static ANARILibrary library()
+{
+  if (!g_library)
+    g_library = anariLoadLibrary("webgpu", statusFunc, nullptr);
+  return g_library;
+}
+
 static ANARIDevice createTestDevice() {
-  ANARILibrary lib = anariLoadLibrary("webgpu", statusFunc, nullptr); assert(lib);
+  ANARILibrary lib = library(); assert(lib);
   ANARIDevice dev = anariNewDevice(lib, "default"); assert(dev); return dev;
 }
 static void test_image2d_sampler() {
@@ -28,8 +37,9 @@ static void test_cubemap_faces() {
   const int faceSize = 8;
   uint8_t faceColors[][3] = {{255,0,0},{0,255,255},{0,255,0},{255,0,255},{0,0,255},{255,255,0}};
   ANARISampler samplers[6]={}; ANARIArray2D texArrays[6]={};
+  uint8_t *faceTexels[6]={};
   for (int face=0;face<6;face++) {
-    uint8_t *texels = new uint8_t[faceSize*faceSize*4];
+    uint8_t *texels = faceTexels[face] = new uint8_t[faceSize*faceSize*4];
     for (int i=0;i<faceSize*faceSize;i++) {
       texels[i*4]=faceColors[face][0]; texels[i*4+1]=faceColors[face][1];
       texels[i*4+2]=faceColors[face][2]; texels[i*4+3]=255;
@@ -37,10 +47,10 @@ static void test_cubemap_faces() {
     texArrays[face]=anariNewArray2D(dev,texels,0,0,ANARI_UFIXED8_VEC4,faceSize,faceSize);
     samplers[face]=anariNewSampler(dev,"image2D");
     anariSetParameter(dev,samplers[face],"image",ANARI_ARRAY2D,&texArrays[face]);
-    anariCommitParameters(dev,samplers[face]); delete[] texels;
+    anariCommitParameters(dev,samplers[face]);
   }
   printf(" (created 6 face samplers)");
-  for (int i=0;i<6;i++) { anariRelease(dev,samplers[i]); anariRelease(dev,texArrays[i]); }
+  for (int i=0;i<6;i++) { anariRelease(dev,samplers[i]); anariRelease(dev,texArrays[i]); delete[] faceTexels[i]; }
   anariRelease(dev, dev); printf(" PASSED\n");
 }
 static void test_textured_surface() {
@@ -100,5 +110,5 @@ static void test_textured_surface() {
 int main() {
   printf("=== Cubemap & Texture Tests ===\n");
   test_image2d_sampler(); test_cubemap_faces(); test_textured_surface();
-  printf("All cubemap/texture tests passed.\n"); return 0;
+  printf("All cubemap/texture tests passed.\n"); anariUnloadLibrary(g_library); return 0;
 }

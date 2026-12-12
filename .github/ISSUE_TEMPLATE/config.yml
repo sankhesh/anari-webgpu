@@ -1,0 +1,14 @@
+# Copyright 2026 The anari-webgpu Authors
+# SPDX-License-Identifier: Apache-2.0
+
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/sankhesh/anari-webgpu/security/advisories/new
+    about: Please report vulnerabilities privately, not in a public issue.
+  - name: Shader interfaces and the Slang compile path
+    url: https://github.com/sankhesh/SlangKit/issues
+    about: Problems with the shared slangkit_* modules or with skc belong in SlangKit.
+  - name: The ANARI API and SDK
+    url: https://github.com/KhronosGroup/ANARI-SDK/issues
+    about: Questions about ANARI itself, helium or the conformance tests.

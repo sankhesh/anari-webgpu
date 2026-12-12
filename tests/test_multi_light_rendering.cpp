@@ -6,8 +6,17 @@
 #include <cstdio>
 #include <cstdint>
 static void statusFunc(const void *, ANARIDevice, ANARIObject, ANARIDataType, ANARIStatusSeverity, ANARIStatusCode, const char *) {}
+static ANARILibrary g_library = nullptr;
+
+static ANARILibrary library()
+{
+  if (!g_library)
+    g_library = anariLoadLibrary("webgpu", statusFunc, nullptr);
+  return g_library;
+}
+
 static ANARIDevice createTestDevice() {
-  ANARILibrary lib = anariLoadLibrary("webgpu", statusFunc, nullptr); assert(lib);
+  ANARILibrary lib = library(); assert(lib);
   ANARIDevice dev = anariNewDevice(lib, "default"); assert(dev); return dev;
 }
 static float averageBrightness(ANARIDevice dev, ANARIFrame frame) {
@@ -117,5 +126,5 @@ static void test_colored_lights() {
 int main() {
   printf("=== Multi-Light Rendering Tests ===\n");
   test_brightness_increases_with_lights(); test_colored_lights();
-  printf("All multi-light rendering tests passed.\n"); return 0;
+  printf("All multi-light rendering tests passed.\n"); anariUnloadLibrary(g_library); return 0;
 }

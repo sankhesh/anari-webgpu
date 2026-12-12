@@ -1,0 +1,107 @@
+# Copyright 2026 The anari-webgpu Authors
+# SPDX-License-Identifier: Apache-2.0
+
+name: Dependencies
+description: Build the pinned ANARI SDK and download the pinned Dawn release
+
+inputs:
+  anari-sdk-ref:
+    description: Commit of KhronosGroup/ANARI-SDK to build
+    default: e4d19875ee00072569b3e09ac2c957d7de5d6e6a
+  dawn-tag:
+    description: Release tag of google/dawn
+    default: v20261210.185708
+  dawn-commit:
+    description: Dawn commit that the release was built from
+    default: 012d339b80be5c3eed5222a915f866ab0c15958f
+
+outputs:
+  prefix:
+    description: Value for CMAKE_PREFIX_PATH
+    value: ${{ steps.dawn.outputs.prefix }}
+  anari-bin:
+    description: Directory of the ANARI SDK runtime libraries
+    value: ${{ steps.paths.outputs.anari-bin }}
+
+runs:
+  using: composite
+  steps:
+    - name: Choose where the dependencies go
+      id: paths
+      shell: bash
+      run: |
+        root="$(cygpath -m "$RUNNER_TEMP" 2>/dev/null || echo "$RUNNER_TEMP")/deps"
+        mkdir -p "$root"
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64)
+            dawn=ubuntu-latest
+            sha=e3bd58908c1c4c6182a86b5c499cd6f8327afa95f80d73e0de84a3681dbd20e7 ;;
+          macOS-ARM64)
+            dawn=macos-latest
+            sha=ff7ee92d4a18fdf0d6eab9470f12b036e0bcb5cf2c363ea66ebbe830b1c2a813 ;;
+          macOS-X64)
+            dawn=macos-15-intel
+            sha=0dbccd41bfcd5fe0c7f44de70d4e6709680c84d9b8612189241ac535f882e9eb ;;
+          Windows-X64)
+            dawn=windows-latest
+            sha=69c3a0942d8dbdea5db66c5bb3bc0631eff2d24b73b0b7147a0253f357776dbc ;;
+          *)
+            echo "::error::Dawn publishes no package for $RUNNER_OS $RUNNER_ARCH"
+            exit 1 ;;
+        esac
+        name="Dawn-${{ inputs.dawn-commit }}-$dawn-Release"
+        {
+          echo "root=$root"
+          echo "dawn-name=$name"
+          echo "dawn-sha256=$sha"
+          echo "anari-bin=$root/anari/bin"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Restore the ANARI SDK
+      id: anari-cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.paths.outputs.root }}/anari
+        key: anari-sdk-${{ inputs.anari-sdk-ref }}-${{ runner.os }}-${{ runner.arch }}-1
+
+    - name: Build the ANARI SDK
+      if: steps.anari-cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        ROOT: ${{ steps.paths.outputs.root }}
+        REF: ${{ inputs.anari-sdk-ref }}
+        CXXFLAGS: ""
+      run: |
+        git init -q "$ROOT/anari-sdk"
+        git -C "$ROOT/anari-sdk" fetch -q --depth 1 \
+          https://github.com/KhronosGroup/ANARI-SDK.git "$REF"
+        git -C "$ROOT/anari-sdk" checkout -q FETCH_HEAD
+        cmake -S "$ROOT/anari-sdk" -B "$ROOT/anari-build" \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DBUILD_VIEWER=OFF
+        cmake --build "$ROOT/anari-build" --config Release --parallel
+        cmake --install "$ROOT/anari-build" --config Release \
+          --prefix "$ROOT/anari"
+
+    - name: Download Dawn
+      id: dawn
+      shell: bash
+      env:
+        ROOT: ${{ steps.paths.outputs.root }}
+        NAME: ${{ steps.paths.outputs.dawn-name }}
+        SHA256: ${{ steps.paths.outputs.dawn-sha256 }}
+        TAG: ${{ inputs.dawn-tag }}
+      run: |
+        cd "$ROOT"
+        curl -fsSL --retry 3 -o dawn.tar.gz \
+          "https://github.com/google/dawn/releases/download/$TAG/$NAME.tar.gz"
+        echo "$SHA256  dawn.tar.gz" > dawn.sha256
+        if command -v sha256sum > /dev/null; then
+          sha256sum -c dawn.sha256
+        else
+          shasum -a 256 -c dawn.sha256
+        fi
+        tar xzf dawn.tar.gz
+        config=$(dirname "$(find "$ROOT/$NAME" -name DawnConfig.cmake | head -n 1)")
+        [ "$config" != "." ] || { echo "::error::no DawnConfig.cmake in $NAME"; exit 1; }
+        echo "prefix=$ROOT/anari;$ROOT/$NAME;$config" >> "$GITHUB_OUTPUT"

@@ -1,0 +1,56 @@
+# Copyright 2026 The anari-webgpu Authors
+# SPDX-License-Identifier: Apache-2.0
+
+name: Bug report
+description: A wrong image, a crash, a status message you did not expect, or a build problem
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you got instead. Attach images if the problem is visual.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce it
+      description: The smallest ANARI program or scene that shows the problem, or the application and data you used.
+      render: cpp
+    validations:
+      required: true
+  - type: textarea
+    id: messages
+    attributes:
+      label: Status messages
+      description: What the ANARI status callback printed, or the build log.
+      render: text
+  - type: dropdown
+    id: path
+    attributes:
+      label: Renderer
+      options:
+        - GPU (WebGPU)
+        - Software
+        - Both
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: anari-webgpu commit or version
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform, GPU and WebGPU implementation
+      placeholder: Ubuntu 24.04 x86_64, NVIDIA RTX 4070, Dawn v20261210.185708
+    validations:
+      required: true
+  - type: input
+    id: sdk
+    attributes:
+      label: ANARI SDK version
