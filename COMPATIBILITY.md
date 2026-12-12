@@ -88,11 +88,14 @@ frame without overrides needs no Slang at run time.
 
 CI builds and tests each of these on every pull request:
 
-| Platform | Architecture | Compiler | WebGPU |
+| Platform | Architecture | Compiler | GPU tests in CI |
 | --- | --- | --- | --- |
-| Linux (Ubuntu 24.04) | x86_64 | GCC | Dawn on Vulkan (Mesa lavapipe on the runner) |
-| macOS 15 | arm64, x86_64 | Apple Clang | Dawn on Metal |
-| Windows | x86_64 | MSVC | Dawn on Direct3D 12 |
+| Linux (Ubuntu 24.04) | x86_64 | GCC | Run, through Dawn on Vulkan with Mesa's software driver (lavapipe) |
+| macOS 15 | arm64, x86_64 | Apple Clang | Run, through Dawn on the runner's Metal device |
+| Windows | x86_64 | MSVC | Skipped: the runner has no Direct3D 12 adapter that Dawn uses |
+
+On every platform the software renderer and the shader tests run. The GPU
+tests are `test_slang_material` and `test_buffer_cache`.
 
 Linux x86_64 also runs the software renderer under AddressSanitizer and
 UndefinedBehaviorSanitizer with Clang.
