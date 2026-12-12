@@ -1,0 +1,24 @@
+# Copyright 2026 The anari-webgpu Authors
+# SPDX-License-Identifier: Apache-2.0
+
+name: Feature request
+description: An ANARI extension, subtype or parameter the device should support, or a capability it should have
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to render or do, and what stands in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: The ANARI extension or parameters involved, if you know them. A sketch is enough.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: What you do today, or other ANARI devices that already do this.
