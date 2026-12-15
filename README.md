@@ -376,6 +376,7 @@ there (`anari_slang_raster/`, `anari_slang_pbr/`), which `skc --replay
   applications, and the platforms and dependency versions it is tested with
 - [CHANGELOG.md](CHANGELOG.md): changes an application could notice
 - [REVIEW.md](REVIEW.md): what a review checks
+- [AGENTS.md](AGENTS.md): instructions for AI coding agents
 - [SECURITY.md](SECURITY.md): reporting a vulnerability
 - [RELEASING.md](RELEASING.md): how a release is made
 
