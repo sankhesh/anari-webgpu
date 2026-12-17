@@ -1,0 +1,16 @@
+CTS report: main-a63d939-channels-halcyon
+  device: webgpu (default/default)
+  5 cases: 5 passed, 0 failed, 0 skipped
+  by category:
+    frame          5 passed     0 failed     0 skipped
+  all cases:
+    frame/frame_albedo_channel/FLOAT32_VEC3 [passed]  albedo(ssim=1, psnr=null)
+      Description: Checks albedo channel output across supported buffer types.
+    frame/frame_albedo_channel/UFIXED8_RGB_SRGB [passed]  albedo(ssim=0.999981, psnr=50.4064)
+      Description: Checks albedo channel output across supported buffer types.
+    frame/frame_albedo_channel/UFIXED8_VEC3 [passed]  albedo(ssim=0.999998, psnr=59.9488)
+      Description: Checks albedo channel output across supported buffer types.
+    frame/frame_normal_channel/FIXED16_VEC3 [passed]  normal(ssim=1, psnr=null)
+      Description: Checks normal channel output across supported buffer types.
+    frame/frame_normal_channel/FLOAT32_VEC3 [passed]  normal(ssim=1, psnr=null)
+      Description: Checks normal channel output across supported buffer types.

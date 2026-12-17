@@ -1,0 +1,677 @@
+CTS report: main-a63d939
+  device: webgpu (default/default)
+  331 cases: 263 passed, 13 failed, 55 skipped
+  by category:
+    camera            14 passed     0 failed     2 skipped
+    frame              9 passed     0 failed     7 skipped
+    geometry          90 passed     4 failed     1 skipped
+    instance           1 passed     0 failed     0 skipped
+    light              0 passed     0 failed    43 skipped
+    material          86 passed     0 failed     0 skipped
+    renderer          10 passed     0 failed     1 skipped
+    sampler           51 passed     0 failed     0 skipped
+    synchronization    1 passed     0 failed     1 skipped
+    volume             1 passed     9 failed     0 skipped
+  all cases:
+    camera/camera_general/0.20601-0--0.97855_none_none [passed]  color(ssim=0.999874, psnr=54.3993)
+      Description: Checks camera orientation and image-region parameters.
+    camera/camera_general/none_0--0.97855-0.20601_none [passed]  color(ssim=0.999862, psnr=53.6804)
+      Description: Checks camera orientation and image-region parameters.
+    camera/camera_general/none_none_0.25-0.3-0.75-0.8 [passed]  color(ssim=0.999879, psnr=55.8565)
+      Description: Checks camera orientation and image-region parameters.
+    camera/camera_general/none_none_none [passed]  color(ssim=0.999862, psnr=53.6804)
+      Description: Checks camera orientation and image-region parameters.
+    camera/omnidirectional/equirectangular [skipped]  device is missing a required feature
+      Description: Checks omnidirectional camera layout handling.
+    camera/omnidirectional/none [skipped]  device is missing a required feature
+      Description: Checks omnidirectional camera layout handling.
+    camera/orthographic/1.77_none_0.01_100 [passed]  color(ssim=0.999975, psnr=49.6394)
+      Description: Checks orthographic height, aspect, and clipping planes.
+    camera/orthographic/none_0.5_0.01_100 [passed]  color(ssim=0.999982, psnr=48.9434)
+      Description: Checks orthographic height, aspect, and clipping planes.
+    camera/orthographic/none_none_0.01_1 [passed]  color(ssim=0.999974, psnr=48.8888)
+      Description: Checks orthographic height, aspect, and clipping planes.
+    camera/orthographic/none_none_0.01_100 [passed]  color(ssim=0.999974, psnr=48.8888)
+      Description: Checks orthographic height, aspect, and clipping planes.
+    camera/orthographic/none_none_1_100 [passed]  color(ssim=0.999974, psnr=48.8888)
+      Description: Checks orthographic height, aspect, and clipping planes.
+    camera/perspective/0.6_none_0.01_100 [passed]  color(ssim=0.999846, psnr=55.2113)
+      Description: Checks perspective field of view, aspect, and clipping planes.
+    camera/perspective/none_1.77_0.01_100 [passed]  color(ssim=0.999726, psnr=43.5936)
+      Description: Checks perspective field of view, aspect, and clipping planes.
+    camera/perspective/none_none_0.01_1 [passed]  color(ssim=0.999862, psnr=53.6804)
+      Description: Checks perspective field of view, aspect, and clipping planes.
+    camera/perspective/none_none_0.01_100 [passed]  color(ssim=0.999862, psnr=53.6804)
+      Description: Checks perspective field of view, aspect, and clipping planes.
+    camera/perspective/none_none_1_100 [passed]  color(ssim=0.999862, psnr=53.6804)
+      Description: Checks perspective field of view, aspect, and clipping planes.
+    frame/frame_albedo_channel/FLOAT32_VEC3 [skipped]  no ground truth (run generate first)
+      Description: Checks albedo channel output across supported buffer types.
+    frame/frame_albedo_channel/UFIXED8_RGB_SRGB [skipped]  no ground truth (run generate first)
+      Description: Checks albedo channel output across supported buffer types.
+    frame/frame_albedo_channel/UFIXED8_VEC3 [skipped]  no ground truth (run generate first)
+      Description: Checks albedo channel output across supported buffer types.
+    frame/frame_color_channel/FLOAT32_VEC4 [passed]  color(ssim=0.998989, psnr=36.0031)
+      Description: Checks color channel output across supported buffer types.
+    frame/frame_color_channel/UFIXED8_RGBA_SRGB [passed]  color(ssim=0.999768, psnr=43.5444)
+      Description: Checks color channel output across supported buffer types.
+    frame/frame_color_channel/UFIXED8_VEC4 [passed]  color(ssim=0.999063, psnr=36.4263)
+      Description: Checks color channel output across supported buffer types.
+    frame/frame_completion_callback/default [skipped]  device is missing a required feature
+      Description: Checks that rendering invokes the frame completion callback.
+    frame/frame_depth_channel/default [passed]  depth(ssim=1, psnr=null)
+      Description: Checks depth channel values for rendered geometry.
+    frame/frame_instanceID_channel/default [passed]  instanceId(ssim=1, psnr=null)
+      Description: Checks instance IDs returned by the frame channel.
+    frame/frame_normal_channel/FIXED16_VEC3 [skipped]  no ground truth (run generate first)
+      Description: Checks normal channel output across supported buffer types.
+    frame/frame_normal_channel/FLOAT32_VEC3 [skipped]  no ground truth (run generate first)
+      Description: Checks normal channel output across supported buffer types.
+    frame/frame_objectID_channel_group/default [passed]  objectId(ssim=1, psnr=null)
+      Description: Checks fallback object IDs for instanced groups and surfaces.
+    frame/frame_objectID_channel_surface/default [passed]  objectId(ssim=1, psnr=null)
+      Description: Checks surface object IDs returned by the frame channel.
+    frame/frame_objectID_channel_volume/default [passed]  objectId(ssim=1, psnr=null)
+      Description: Checks volume object IDs returned by the frame channel.
+    frame/frame_primitiveID_channel/default [passed]  primitiveId(ssim=1, psnr=null)
+      Description: Checks primitive IDs returned by the frame channel.
+    frame/progressive_rendering/default [skipped]  device is missing a required feature
+      Description: Checks that progressive frame accumulation converges over time.
+    geometry/cone/indexed [passed]  color(ssim=0.978234, psnr=31.4827); depth(ssim=0.998432, psnr=51.9314)
+      Description: Checks basic cone geometry in soup and indexed modes.
+    geometry/cone/soup [passed]  color(ssim=0.978234, psnr=31.4827); depth(ssim=0.998432, psnr=51.9314)
+      Description: Checks basic cone geometry in soup and indexed modes.
+    geometry/cone_apex_view/default [passed]  color(ssim=0.993716, psnr=24.5507); depth(ssim=1, psnr=null)
+      Description: Checks cone intersection viewed head-on at the apex, where the primitive radius goes to zero (apex singularity).
+    geometry/cone_axis_view/both [passed]  color(ssim=0.99979, psnr=49.3026); depth(ssim=1, psnr=null)
+      Description: Checks cone intersection with the view direction parallel to the cone axis across all spec cap modes, viewed from the base.
+    geometry/cone_axis_view/first [passed]  color(ssim=0.99979, psnr=49.3026); depth(ssim=1, psnr=null)
+      Description: Checks cone intersection with the view direction parallel to the cone axis across all spec cap modes, viewed from the base.
+    geometry/cone_axis_view/none [passed]  color(ssim=0.99979, psnr=49.3026); depth(ssim=0.980038, psnr=24.5518)
+      Description: Checks cone intersection with the view direction parallel to the cone axis across all spec cap modes, viewed from the base.
+    geometry/cone_axis_view/second [passed]  color(ssim=0.99979, psnr=49.3026); depth(ssim=0.980038, psnr=24.5518)
+      Description: Checks cone intersection with the view direction parallel to the cone axis across all spec cap modes, viewed from the base.
+    geometry/cone_colors/primitive.color [passed]  color(ssim=0.982435, psnr=31.4369)
+      Description: Checks primitive and vertex colors on cone geometry.
+    geometry/cone_colors/vertex.color [passed]  color(ssim=0.98287, psnr=31.698)
+      Description: Checks primitive and vertex colors on cone geometry.
+    geometry/cone_frame_color_types/FLOAT32_VEC4 [passed]  color(ssim=0.954705, psnr=27.659)
+      Description: Checks cone rendering across supported color buffer types.
+    geometry/cone_frame_color_types/UFIXED8_RGBA_SRGB [passed]  color(ssim=0.978234, psnr=31.4827)
+      Description: Checks cone rendering across supported color buffer types.
+    geometry/cone_frame_color_types/UFIXED8_VEC4 [passed]  color(ssim=0.955358, psnr=27.7794)
+      Description: Checks cone rendering across supported color buffer types.
+    geometry/cone_global_caps/both [passed]  color(ssim=0.978234, psnr=31.4827); depth(ssim=0.999999, psnr=93.2853)
+      Description: Checks global end-cap modes on cone geometry.
+    geometry/cone_global_caps/first [passed]  color(ssim=0.978234, psnr=31.4827); depth(ssim=0.999999, psnr=93.2853)
+      Description: Checks global end-cap modes on cone geometry.
+    geometry/cone_global_caps/none [passed]  color(ssim=0.978234, psnr=31.4827); depth(ssim=0.998432, psnr=51.9314)
+      Description: Checks global end-cap modes on cone geometry.
+    geometry/cone_global_caps/second [passed]  color(ssim=0.978234, psnr=31.4827); depth(ssim=0.998432, psnr=51.9314)
+      Description: Checks global end-cap modes on cone geometry.
+    geometry/cone_unused_vertices/default [passed]  color(ssim=0.988925, psnr=34.2851); depth(ssim=0.999067, psnr=50.3457)
+      Description: Checks indexed cones that contain unreferenced vertices.
+    geometry/cone_vertex_caps/false [passed]  color(ssim=0.978234, psnr=31.4827); depth(ssim=0.998432, psnr=51.9314)
+      Description: Checks per-vertex end-cap control on cone geometry.
+    geometry/cone_vertex_caps/true [passed]  color(ssim=0.978234, psnr=31.4827); depth(ssim=0.999999, psnr=93.2853)
+      Description: Checks per-vertex end-cap control on cone geometry.
+    geometry/curve/indexed [passed]  color(ssim=0.976826, psnr=33.9035); depth(ssim=1, psnr=93.2853)
+      Description: Checks basic curve geometry in soup and indexed modes.
+    geometry/curve/soup [passed]  color(ssim=0.944257, psnr=27.3056); depth(ssim=0.984544, psnr=30.8646)
+      Description: Checks basic curve geometry in soup and indexed modes.
+    geometry/curve_colors/primitive.color [passed]  color(ssim=0.934796, psnr=24.827)
+      Description: Checks primitive and vertex colors on curve geometry.
+    geometry/curve_colors/vertex.color [passed]  color(ssim=0.935864, psnr=25.2734)
+      Description: Checks primitive and vertex colors on curve geometry.
+    geometry/curve_frame_color_types/FLOAT32_VEC4 [passed]  color(ssim=0.916861, psnr=26.4576)
+      Description: Checks curve rendering across supported color buffer types.
+    geometry/curve_frame_color_types/UFIXED8_RGBA_SRGB [passed]  color(ssim=0.944257, psnr=27.3056)
+      Description: Checks curve rendering across supported color buffer types.
+    geometry/curve_frame_color_types/UFIXED8_VEC4 [passed]  color(ssim=0.917515, psnr=26.5682)
+      Description: Checks curve rendering across supported color buffer types.
+    geometry/curve_global_radii/default [passed]  color(ssim=0.944257, psnr=27.3056); depth(ssim=0.984544, psnr=30.8646)
+      Description: Checks the global radius parameter on curve geometry.
+    geometry/curve_unused_vertices/default [passed]  color(ssim=0.980316, psnr=34.2991); depth(ssim=1, psnr=93.2853)
+      Description: Checks indexed curves that contain unreferenced vertices.
+    geometry/cylinder/indexed [passed]  color(ssim=0.946436, psnr=29.0942); depth(ssim=0.996002, psnr=48.01)
+      Description: Checks basic cylinder geometry in soup and indexed modes.
+    geometry/cylinder/soup [passed]  color(ssim=0.946436, psnr=29.0942); depth(ssim=0.996002, psnr=48.01)
+      Description: Checks basic cylinder geometry in soup and indexed modes.
+    geometry/cylinder_axis_view/both [passed]  color(ssim=0.989517, psnr=32.0854); depth(ssim=0.999999, psnr=91.5244)
+      Description: Checks cylinder intersection for rays nearly parallel to the cylinder axis (degenerate lateral-surface root) across all spec cap modes, viewed down the bore.
+    geometry/cylinder_axis_view/first [failed]  color(ssim=0.989517, psnr=32.0854); depth(ssim=0.961037, psnr=19.8862)
+      Description: Checks cylinder intersection for rays nearly parallel to the cylinder axis (degenerate lateral-surface root) across all spec cap modes, viewed down the bore.
+    geometry/cylinder_axis_view/none [failed]  color(ssim=0.875381, psnr=12.7374); depth(ssim=0.930751, psnr=14.501)
+      Description: Checks cylinder intersection for rays nearly parallel to the cylinder axis (degenerate lateral-surface root) across all spec cap modes, viewed down the bore.
+    geometry/cylinder_axis_view/second [passed]  color(ssim=0.989517, psnr=32.0854); depth(ssim=0.999999, psnr=91.5244)
+      Description: Checks cylinder intersection for rays nearly parallel to the cylinder axis (degenerate lateral-surface root) across all spec cap modes, viewed down the bore.
+    geometry/cylinder_colors/primitive.color [passed]  color(ssim=0.965403, psnr=28.85)
+      Description: Checks primitive and vertex colors on cylinder geometry.
+    geometry/cylinder_colors/vertex.color [passed]  color(ssim=0.966267, psnr=28.9673)
+      Description: Checks primitive and vertex colors on cylinder geometry.
+    geometry/cylinder_frame_color_types/FLOAT32_VEC4 [passed]  color(ssim=0.908694, psnr=25.2511)
+      Description: Checks cylinder rendering across supported color buffer types.
+    geometry/cylinder_frame_color_types/UFIXED8_RGBA_SRGB [passed]  color(ssim=0.946436, psnr=29.0942)
+      Description: Checks cylinder rendering across supported color buffer types.
+    geometry/cylinder_frame_color_types/UFIXED8_VEC4 [passed]  color(ssim=0.909565, psnr=25.3813)
+      Description: Checks cylinder rendering across supported color buffer types.
+    geometry/cylinder_global_caps/both [passed]  color(ssim=0.946436, psnr=29.0942); depth(ssim=0.999999, psnr=90.275)
+      Description: Checks global end-cap modes on cylinder geometry.
+    geometry/cylinder_global_caps/first [passed]  color(ssim=0.946436, psnr=29.0942); depth(ssim=0.998001, psnr=51.0201)
+      Description: Checks global end-cap modes on cylinder geometry.
+    geometry/cylinder_global_caps/none [passed]  color(ssim=0.946436, psnr=29.0942); depth(ssim=0.996002, psnr=48.01)
+      Description: Checks global end-cap modes on cylinder geometry.
+    geometry/cylinder_global_caps/second [passed]  color(ssim=0.946436, psnr=29.0942); depth(ssim=0.998001, psnr=51.0201)
+      Description: Checks global end-cap modes on cylinder geometry.
+    geometry/cylinder_global_radii/default [passed]  color(ssim=0.979242, psnr=34.6181); depth(ssim=0.999925, psnr=63.7671)
+      Description: Checks the global radius parameter on cylinder geometry.
+    geometry/cylinder_interior/both [passed]  depth(ssim=1, psnr=null)
+      Description: Checks cylinder intersection when the ray origin is inside the tube (far-root interior-wall hits) across all spec cap modes.
+    geometry/cylinder_interior/first [passed]  depth(ssim=1, psnr=null)
+      Description: Checks cylinder intersection when the ray origin is inside the tube (far-root interior-wall hits) across all spec cap modes.
+    geometry/cylinder_interior/none [failed]  depth(ssim=0.648244, psnr=5.26441)
+      Description: Checks cylinder intersection when the ray origin is inside the tube (far-root interior-wall hits) across all spec cap modes.
+    geometry/cylinder_interior/second [failed]  depth(ssim=0.648244, psnr=5.26441)
+      Description: Checks cylinder intersection when the ray origin is inside the tube (far-root interior-wall hits) across all spec cap modes.
+    geometry/cylinder_unused_vertices/default [passed]  color(ssim=0.97867, psnr=31.9255); depth(ssim=0.998582, psnr=48.3999)
+      Description: Checks indexed cylinders that contain unreferenced vertices.
+    geometry/cylinder_vertex_caps/false [passed]  color(ssim=0.946436, psnr=29.0942); depth(ssim=0.996002, psnr=48.01)
+      Description: Checks per-vertex end-cap control on cylinder geometry.
+    geometry/cylinder_vertex_caps/true [passed]  color(ssim=0.946436, psnr=29.0942); depth(ssim=0.999999, psnr=90.275)
+      Description: Checks per-vertex end-cap control on cylinder geometry.
+    geometry/isosurface/default [skipped]  device is missing a required feature
+      Description: Checks isosurface extraction from a structured regular field.
+    geometry/quad/indexed [passed]  color(ssim=0.990754, psnr=36.1606); depth(ssim=0.991483, psnr=38.3462)
+      Description: Checks basic quad geometry in soup and indexed modes.
+    geometry/quad/soup [passed]  color(ssim=0.990754, psnr=36.1606); depth(ssim=0.991483, psnr=38.3462)
+      Description: Checks basic quad geometry in soup and indexed modes.
+    geometry/quad_colors/primitive.color [passed]  color(ssim=0.981022, psnr=32.5611)
+      Description: Checks primitive and vertex colors on quad geometry.
+    geometry/quad_colors/vertex.color [passed]  color(ssim=0.980212, psnr=32.4842)
+      Description: Checks primitive and vertex colors on quad geometry.
+    geometry/quad_cube/indexed [passed]  color(ssim=0.932933, psnr=25.2653); depth(ssim=0.999999, psnr=89.3059)
+      Description: Checks quads arranged as a cube in soup and indexed modes.
+    geometry/quad_cube/soup [passed]  color(ssim=0.932933, psnr=25.2653); depth(ssim=0.999999, psnr=89.3059)
+      Description: Checks quads arranged as a cube in soup and indexed modes.
+    geometry/quad_frame_color_types/FLOAT32_VEC4 [passed]  color(ssim=0.99005, psnr=33.422)
+      Description: Checks quad rendering across supported color buffer types.
+    geometry/quad_frame_color_types/UFIXED8_RGBA_SRGB [passed]  color(ssim=0.990754, psnr=36.1606)
+      Description: Checks quad rendering across supported color buffer types.
+    geometry/quad_frame_color_types/UFIXED8_VEC4 [passed]  color(ssim=0.990246, psnr=33.8741)
+      Description: Checks quad rendering across supported color buffer types.
+    geometry/quad_normal_tangent/set_unset [passed]  color(ssim=0.997821, psnr=37.9487)
+      Description: Checks optional quad normal and tangent attribute layouts.
+    geometry/quad_normal_tangent/set_vec3 [passed]  color(ssim=0.997821, psnr=37.9487)
+      Description: Checks optional quad normal and tangent attribute layouts.
+    geometry/quad_normal_tangent/set_vec4 [passed]  color(ssim=0.997821, psnr=37.9487)
+      Description: Checks optional quad normal and tangent attribute layouts.
+    geometry/quad_normal_tangent/unset_unset [passed]  color(ssim=0.997821, psnr=37.9487)
+      Description: Checks optional quad normal and tangent attribute layouts.
+    geometry/quad_unused_vertices/default [passed]  color(ssim=0.990475, psnr=36.8482); depth(ssim=0.99121, psnr=39.1608)
+      Description: Checks indexed quads that contain unreferenced vertices.
+    geometry/sphere/16_indexed [passed]  color(ssim=0.958012, psnr=28.9658); depth(ssim=1, psnr=null)
+      Description: Checks sphere counts and equivalent soup and indexed layouts.
+    geometry/sphere/16_soup [passed]  color(ssim=0.958012, psnr=28.9658); depth(ssim=1, psnr=null)
+      Description: Checks sphere counts and equivalent soup and indexed layouts.
+    geometry/sphere/1_indexed [passed]  color(ssim=0.983263, psnr=27.8886); depth(ssim=1, psnr=null)
+      Description: Checks sphere counts and equivalent soup and indexed layouts.
+    geometry/sphere/1_soup [passed]  color(ssim=0.983263, psnr=27.8886); depth(ssim=1, psnr=null)
+      Description: Checks sphere counts and equivalent soup and indexed layouts.
+    geometry/sphere_colors/primitive.color_indexed [passed]  color(ssim=0.962592, psnr=26.7717)
+      Description: Checks primitive and vertex colors on sphere geometry.
+    geometry/sphere_colors/primitive.color_soup [passed]  color(ssim=0.962592, psnr=26.7717)
+      Description: Checks primitive and vertex colors on sphere geometry.
+    geometry/sphere_colors/vertex.color_indexed [passed]  color(ssim=0.962592, psnr=26.7717)
+      Description: Checks primitive and vertex colors on sphere geometry.
+    geometry/sphere_colors/vertex.color_soup [passed]  color(ssim=0.962592, psnr=26.7717)
+      Description: Checks primitive and vertex colors on sphere geometry.
+    geometry/sphere_frame_color_types/FLOAT32_VEC4 [passed]  color(ssim=0.913262, psnr=25.1144)
+      Description: Checks sphere rendering across supported color buffer types.
+    geometry/sphere_frame_color_types/UFIXED8_RGBA_SRGB [passed]  color(ssim=0.958012, psnr=28.9658)
+      Description: Checks sphere rendering across supported color buffer types.
+    geometry/sphere_frame_color_types/UFIXED8_VEC4 [passed]  color(ssim=0.91417, psnr=25.2346)
+      Description: Checks sphere rendering across supported color buffer types.
+    geometry/sphere_global_radii/default [passed]  color(ssim=0.995274, psnr=37.2654); depth(ssim=1, psnr=null)
+      Description: Checks the global radius parameter on sphere geometry.
+    geometry/sphere_interior/default [passed]  depth(ssim=1, psnr=96.2956)
+      Description: Checks sphere intersection when the ray origin is inside the sphere (far-root hit against the interior wall).
+    geometry/sphere_tangent/default [passed]  color(ssim=0.988847, psnr=27.043); depth(ssim=0.999997, psnr=83.7429)
+      Description: Checks sphere intersection for grazing rays near the silhouette (near-zero discriminant).
+    geometry/sphere_unused_vertices/default [passed]  color(ssim=0.97766, psnr=29.8512); depth(ssim=1, psnr=null)
+      Description: Checks indexed spheres that contain unreferenced vertices.
+    geometry/triangle/indexed [passed]  color(ssim=0.999816, psnr=46.284); depth(ssim=1, psnr=null)
+      Description: Checks basic triangle geometry in soup and indexed modes.
+    geometry/triangle/soup [passed]  color(ssim=0.999816, psnr=46.284); depth(ssim=1, psnr=null)
+      Description: Checks basic triangle geometry in soup and indexed modes.
+    geometry/triangle_colors/primitive.color [passed]  color(ssim=0.999643, psnr=42.63)
+      Description: Checks primitive and vertex colors on triangle geometry.
+    geometry/triangle_colors/vertex.color [passed]  color(ssim=0.999321, psnr=42.7109)
+      Description: Checks primitive and vertex colors on triangle geometry.
+    geometry/triangle_cube/indexed [passed]  color(ssim=0.932933, psnr=25.2653); depth(ssim=0.999998, psnr=87.8446)
+      Description: Checks triangles arranged as a cube in soup and indexed modes.
+    geometry/triangle_cube/soup [passed]  color(ssim=0.932933, psnr=25.2653); depth(ssim=0.999998, psnr=87.8446)
+      Description: Checks triangles arranged as a cube in soup and indexed modes.
+    geometry/triangle_normal_tangent/set_unset [passed]  color(ssim=0.999142, psnr=35.7034)
+      Description: Checks optional triangle normal and tangent attribute layouts.
+    geometry/triangle_normal_tangent/set_vec3 [passed]  color(ssim=0.999142, psnr=35.7034)
+      Description: Checks optional triangle normal and tangent attribute layouts.
+    geometry/triangle_normal_tangent/set_vec4 [passed]  color(ssim=0.999142, psnr=35.7034)
+      Description: Checks optional triangle normal and tangent attribute layouts.
+    geometry/triangle_normal_tangent/unset_unset [passed]  color(ssim=0.999142, psnr=35.7034)
+      Description: Checks optional triangle normal and tangent attribute layouts.
+    geometry/triangle_quad/indexed [passed]  color(ssim=0.999329, psnr=41.8661); depth(ssim=1, psnr=null)
+      Description: Checks triangles arranged as a quad in soup and indexed modes.
+    geometry/triangle_quad/soup [passed]  color(ssim=0.999329, psnr=41.8661); depth(ssim=1, psnr=null)
+      Description: Checks triangles arranged as a quad in soup and indexed modes.
+    geometry/triangle_random_attributes/default [passed]  color(ssim=0.999816, psnr=46.284); depth(ssim=1, psnr=null)
+      Description: Checks triangle vertex and primitive attributes with varied values.
+    geometry/triangle_unused_vertices/default [passed]  color(ssim=0.999791, psnr=48.1024); depth(ssim=1, psnr=null)
+      Description: Checks indexed triangles that contain unreferenced vertices.
+    instance/instance/default [passed]  color(ssim=0.999964, psnr=58.0567); depth(ssim=1, psnr=null)
+      Description: Checks multiple transformed instances sharing one group.
+    light/directional/0--0.242536--0.970143_0.5 [skipped]  no ground truth (run generate first)
+      Description: Checks directional light direction and irradiance.
+    light/directional/0--0.242536--0.970143_none [skipped]  no ground truth (run generate first)
+      Description: Checks directional light direction and irradiance.
+    light/directional/0-0--0.970143_none [skipped]  no ground truth (run generate first)
+      Description: Checks directional light direction and irradiance.
+    light/hdri/0-1-0_none_none [skipped]  device is missing a required feature
+      Description: Checks HDRI light orientation and intensity scaling.
+    light/hdri/none_0--1-0_none [skipped]  device is missing a required feature
+      Description: Checks HDRI light orientation and intensity scaling.
+    light/hdri/none_none_0.4 [skipped]  device is missing a required feature
+      Description: Checks HDRI light orientation and intensity scaling.
+    light/hdri/none_none_none [skipped]  device is missing a required feature
+      Description: Checks HDRI light orientation and intensity scaling.
+    light/point/0.5-0.5-10_0.6_none [skipped]  no ground truth (run generate first)
+      Description: Checks point light position, intensity, and power.
+    light/point/0.5-0.5-10_none_0.4 [skipped]  no ground truth (run generate first)
+      Description: Checks point light position, intensity, and power.
+    light/point/0.5-0.5-10_none_none [skipped]  no ground truth (run generate first)
+      Description: Checks point light position, intensity, and power.
+    light/point/0.5-0.5-1_none_none [skipped]  no ground truth (run generate first)
+      Description: Checks point light position, intensity, and power.
+    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_0.6_none_none_both_none [skipped]  device is missing a required feature
+      Description: Checks quad light shape, emission, sidedness, and distribution.
+    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_0.4_none_both_none [skipped]  device is missing a required feature
+      Description: Checks quad light shape, emission, sidedness, and distribution.
+    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_none_0.2_both_none [skipped]  device is missing a required feature
+      Description: Checks quad light shape, emission, sidedness, and distribution.
+    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_none_none_back_none [skipped]  device is missing a required feature
+      Description: Checks quad light shape, emission, sidedness, and distribution.
+    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_none_none_both_1d [skipped]  device is missing a required feature
+      Description: Checks quad light shape, emission, sidedness, and distribution.
+    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_none_none_both_2d [skipped]  device is missing a required feature
+      Description: Checks quad light shape, emission, sidedness, and distribution.
+    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_none_none_both_none [skipped]  device is missing a required feature
+      Description: Checks quad light shape, emission, sidedness, and distribution.
+    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_none_none_front_none [skipped]  device is missing a required feature
+      Description: Checks quad light shape, emission, sidedness, and distribution.
+    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_none_none_none_none [skipped]  device is missing a required feature
+      Description: Checks quad light shape, emission, sidedness, and distribution.
+    light/quad/0-0-0.1_0-0.1--1_none_none_none_none_both_none [skipped]  device is missing a required feature
+      Description: Checks quad light shape, emission, sidedness, and distribution.
+    light/quad/0-0-0.1_none_-0.1-1-0_none_none_none_both_none [skipped]  device is missing a required feature
+      Description: Checks quad light shape, emission, sidedness, and distribution.
+    light/quad/none_0-0.1--1_-0.1-1-0_none_none_none_both_none [skipped]  device is missing a required feature
+      Description: Checks quad light shape, emission, sidedness, and distribution.
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_0.5_none_none_none_none_none_none [skipped]  device is missing a required feature
+      Description: Checks ring light shape, emission, orientation, and distribution.
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_1.1_none_none_none_none_none [skipped]  device is missing a required feature
+      Description: Checks ring light shape, emission, orientation, and distribution.
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_none_0.6_none_none_none_none [skipped]  device is missing a required feature
+      Description: Checks ring light shape, emission, orientation, and distribution.
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_none_none_0.4_none_none_none [skipped]  device is missing a required feature
+      Description: Checks ring light shape, emission, orientation, and distribution.
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_none_none_none_0.2_none_none [skipped]  device is missing a required feature
+      Description: Checks ring light shape, emission, orientation, and distribution.
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_none_none_none_none_0.7071-0.7071-0_none [skipped]  device is missing a required feature
+      Description: Checks ring light shape, emission, orientation, and distribution.
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_none_none_none_none_none_1d [skipped]  device is missing a required feature
+      Description: Checks ring light shape, emission, orientation, and distribution.
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_none_none_none_none_none_2d [skipped]  device is missing a required feature
+      Description: Checks ring light shape, emission, orientation, and distribution.
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_none_none_none_none_none_none [skipped]  device is missing a required feature
+      Description: Checks ring light shape, emission, orientation, and distribution.
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_none_none_none_none_none_none_none_none [skipped]  device is missing a required feature
+      Description: Checks ring light shape, emission, orientation, and distribution.
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_none_0.15_none_none_none_none_none_none_none [skipped]  device is missing a required feature
+      Description: Checks ring light shape, emission, orientation, and distribution.
+    light/ring/0.2-0.2-0.1_none_0.3_0.15_none_none_none_none_none_none_none [skipped]  device is missing a required feature
+      Description: Checks ring light shape, emission, orientation, and distribution.
+    light/ring/none_0--0.20601--0.97855_0.3_0.15_none_none_none_none_none_none_none [skipped]  device is missing a required feature
+      Description: Checks ring light shape, emission, orientation, and distribution.
+    light/spot/0.3-0.3-0.3_0--0.242536--0.970143_0.5_none_none_none [skipped]  no ground truth (run generate first)
+      Description: Checks spot light placement, cone angles, intensity, and power.
+    light/spot/0.5-0.5-0.5_0--0.242536--0.970143_0.5_1.1_none_none [skipped]  no ground truth (run generate first)
+      Description: Checks spot light placement, cone angles, intensity, and power.
+    light/spot/0.5-0.5-0.5_0--0.242536--0.970143_0.5_none_0.6_none [skipped]  no ground truth (run generate first)
+      Description: Checks spot light placement, cone angles, intensity, and power.
+    light/spot/0.5-0.5-0.5_0--0.242536--0.970143_0.5_none_none_0.4 [skipped]  no ground truth (run generate first)
+      Description: Checks spot light placement, cone angles, intensity, and power.
+    light/spot/0.5-0.5-0.5_0--0.242536--0.970143_0.5_none_none_none [skipped]  no ground truth (run generate first)
+      Description: Checks spot light placement, cone angles, intensity, and power.
+    light/spot/0.5-0.5-0.5_0--0.242536--0.970143_none_none_none_none [skipped]  no ground truth (run generate first)
+      Description: Checks spot light placement, cone angles, intensity, and power.
+    light/spot/0.5-0.5-0.5_0-0--0.970143_0.5_none_none_none [skipped]  no ground truth (run generate first)
+      Description: Checks spot light placement, cone angles, intensity, and power.
+    material/matte_alpha_mode/blend_0.1 [passed]  color(ssim=0.999705, psnr=45.0211)
+      Description: Checks matte alpha modes and alpha cutoff handling.
+    material/matte_alpha_mode/blend_none [passed]  color(ssim=0.999705, psnr=45.0211)
+      Description: Checks matte alpha modes and alpha cutoff handling.
+    material/matte_alpha_mode/mask_0.1 [passed]  color(ssim=0.999898, psnr=45.0339)
+      Description: Checks matte alpha modes and alpha cutoff handling.
+    material/matte_alpha_mode/mask_none [passed]  color(ssim=0.999898, psnr=45.0339)
+      Description: Checks matte alpha modes and alpha cutoff handling.
+    material/matte_alpha_mode/none_0.1 [passed]  color(ssim=0.999898, psnr=45.0339)
+      Description: Checks matte alpha modes and alpha cutoff handling.
+    material/matte_alpha_mode/none_none [passed]  color(ssim=0.999898, psnr=45.0339)
+      Description: Checks matte alpha modes and alpha cutoff handling.
+    material/matte_alpha_mode/opaque_0.1 [passed]  color(ssim=0.999898, psnr=45.0339)
+      Description: Checks matte alpha modes and alpha cutoff handling.
+    material/matte_alpha_mode/opaque_none [passed]  color(ssim=0.999898, psnr=45.0339)
+      Description: Checks matte alpha modes and alpha cutoff handling.
+    material/matte_color/0.98-0.5-0.44 [passed]  color(ssim=0.999782, psnr=44.1516)
+      Description: Checks matte color from constants, attributes, and samplers.
+    material/matte_color/attribute0 [passed]  color(ssim=0.999644, psnr=43.4276)
+      Description: Checks matte color from constants, attributes, and samplers.
+    material/matte_color/none [passed]  color(ssim=0.997811, psnr=29.0346)
+      Description: Checks matte color from constants, attributes, and samplers.
+    material/matte_color/ref_sampler_0 [passed]  color(ssim=0.999909, psnr=47.4874)
+      Description: Checks matte color from constants, attributes, and samplers.
+    material/matte_opacity/0.5 [passed]  color(ssim=0.999705, psnr=45.0211)
+      Description: Checks matte opacity from constants, attributes, and samplers.
+    material/matte_opacity/attribute2 [passed]  color(ssim=0.999705, psnr=45.0211)
+      Description: Checks matte opacity from constants, attributes, and samplers.
+    material/matte_opacity/none [passed]  color(ssim=0.999705, psnr=45.0211)
+      Description: Checks matte opacity from constants, attributes, and samplers.
+    material/matte_opacity/ref_sampler_0 [passed]  color(ssim=0.999705, psnr=45.0211)
+      Description: Checks matte opacity from constants, attributes, and samplers.
+    material/pbr_alpha_mode/blend_0.1 [passed]  color(ssim=0.983606, psnr=21.0108)
+      Description: Checks physically based alpha modes and alpha cutoff handling.
+    material/pbr_alpha_mode/blend_none [passed]  color(ssim=0.983606, psnr=21.0108)
+      Description: Checks physically based alpha modes and alpha cutoff handling.
+    material/pbr_alpha_mode/mask_0.1 [passed]  color(ssim=0.983606, psnr=21.0108)
+      Description: Checks physically based alpha modes and alpha cutoff handling.
+    material/pbr_alpha_mode/mask_none [passed]  color(ssim=0.983606, psnr=21.0108)
+      Description: Checks physically based alpha modes and alpha cutoff handling.
+    material/pbr_alpha_mode/none_0.1 [passed]  color(ssim=0.983606, psnr=21.0108)
+      Description: Checks physically based alpha modes and alpha cutoff handling.
+    material/pbr_alpha_mode/none_none [passed]  color(ssim=0.983606, psnr=21.0108)
+      Description: Checks physically based alpha modes and alpha cutoff handling.
+    material/pbr_alpha_mode/opaque_0.1 [passed]  color(ssim=0.983606, psnr=21.0108)
+      Description: Checks physically based alpha modes and alpha cutoff handling.
+    material/pbr_alpha_mode/opaque_none [passed]  color(ssim=0.983606, psnr=21.0108)
+      Description: Checks physically based alpha modes and alpha cutoff handling.
+    material/pbr_base_color/0.98-0.5-0.44 [passed]  color(ssim=0.983606, psnr=21.0108)
+      Description: Checks PBR base color from constants, attributes, and samplers.
+    material/pbr_base_color/attribute0 [passed]  color(ssim=0.980486, psnr=23.2434)
+      Description: Checks PBR base color from constants, attributes, and samplers.
+    material/pbr_base_color/none [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR base color from constants, attributes, and samplers.
+    material/pbr_base_color/ref_sampler_0 [passed]  color(ssim=0.841301, psnr=23.7107)
+      Description: Checks PBR base color from constants, attributes, and samplers.
+    material/pbr_clearcoat/0.5_0.5_none [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR clearcoat amount, roughness, and normal parameters.
+    material/pbr_clearcoat/0.5_0.5_ref_sampler_1 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR clearcoat amount, roughness, and normal parameters.
+    material/pbr_clearcoat/0.5_attribute0_none [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR clearcoat amount, roughness, and normal parameters.
+    material/pbr_clearcoat/0.5_none_none [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR clearcoat amount, roughness, and normal parameters.
+    material/pbr_clearcoat/0.5_ref_sampler_0_none [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR clearcoat amount, roughness, and normal parameters.
+    material/pbr_clearcoat/attribute0_0.5_none [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR clearcoat amount, roughness, and normal parameters.
+    material/pbr_clearcoat/none_0.5_none [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR clearcoat amount, roughness, and normal parameters.
+    material/pbr_clearcoat/ref_sampler_0_0.5_none [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR clearcoat amount, roughness, and normal parameters.
+    material/pbr_emissive/1-0-0 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR emissive color from constants, attributes, and samplers.
+    material/pbr_emissive/attribute0 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR emissive color from constants, attributes, and samplers.
+    material/pbr_emissive/none [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR emissive color from constants, attributes, and samplers.
+    material/pbr_emissive/ref_sampler_0 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR emissive color from constants, attributes, and samplers.
+    material/pbr_ior/2.42 [passed]  color(ssim=0.999846, psnr=47.1408)
+      Description: Checks the PBR index-of-refraction parameter.
+    material/pbr_ior/none [passed]  color(ssim=0.999846, psnr=47.1408)
+      Description: Checks the PBR index-of-refraction parameter.
+    material/pbr_iridescence/0.5_2_0.5 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR iridescence amount, index, and thickness parameters.
+    material/pbr_iridescence/0.5_none_0.5 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR iridescence amount, index, and thickness parameters.
+    material/pbr_iridescence/0.5_none_attribute0 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR iridescence amount, index, and thickness parameters.
+    material/pbr_iridescence/0.5_none_none [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR iridescence amount, index, and thickness parameters.
+    material/pbr_iridescence/0.5_none_ref_sampler_0 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR iridescence amount, index, and thickness parameters.
+    material/pbr_iridescence/attribute0_none_0.5 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR iridescence amount, index, and thickness parameters.
+    material/pbr_iridescence/none_none_0.5 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR iridescence amount, index, and thickness parameters.
+    material/pbr_iridescence/ref_sampler_0_none_0.5 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR iridescence amount, index, and thickness parameters.
+    material/pbr_metallic_roughness/0.5_0.5_none [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR metallic, roughness, and normal parameters.
+    material/pbr_metallic_roughness/0.5_0.5_ref_sampler_1 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR metallic, roughness, and normal parameters.
+    material/pbr_metallic_roughness/0.5_attribute0_none [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR metallic, roughness, and normal parameters.
+    material/pbr_metallic_roughness/0.5_none_none [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR metallic, roughness, and normal parameters.
+    material/pbr_metallic_roughness/0.5_ref_sampler_0_none [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR metallic, roughness, and normal parameters.
+    material/pbr_metallic_roughness/attribute0_0.5_none [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR metallic, roughness, and normal parameters.
+    material/pbr_metallic_roughness/none_0.5_none [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR metallic, roughness, and normal parameters.
+    material/pbr_metallic_roughness/ref_sampler_0_0.5_none [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR metallic, roughness, and normal parameters.
+    material/pbr_opacity/0.5 [passed]  color(ssim=0.788753, psnr=26.677)
+      Description: Checks PBR opacity from constants, attributes, and samplers.
+    material/pbr_opacity/attribute2 [passed]  color(ssim=0.788753, psnr=26.677)
+      Description: Checks PBR opacity from constants, attributes, and samplers.
+    material/pbr_opacity/none [passed]  color(ssim=0.788753, psnr=26.677)
+      Description: Checks PBR opacity from constants, attributes, and samplers.
+    material/pbr_opacity/ref_sampler_0 [passed]  color(ssim=0.788753, psnr=26.677)
+      Description: Checks PBR opacity from constants, attributes, and samplers.
+    material/pbr_sheen/0.98-0.5-0.44_0.5 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR sheen color and roughness parameters.
+    material/pbr_sheen/0.98-0.5-0.44_attribute0 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR sheen color and roughness parameters.
+    material/pbr_sheen/0.98-0.5-0.44_none [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR sheen color and roughness parameters.
+    material/pbr_sheen/0.98-0.5-0.44_ref_sampler_1 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR sheen color and roughness parameters.
+    material/pbr_sheen/attribute0_0.5 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR sheen color and roughness parameters.
+    material/pbr_sheen/none_0.5 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR sheen color and roughness parameters.
+    material/pbr_sheen/ref_sampler_0_0.5 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR sheen color and roughness parameters.
+    material/pbr_specular/0.5_0.98-0.5-0.44 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR specular amount and color parameters.
+    material/pbr_specular/0.5_attribute0 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR specular amount and color parameters.
+    material/pbr_specular/0.5_none [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR specular amount and color parameters.
+    material/pbr_specular/0.5_ref_sampler_0 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR specular amount and color parameters.
+    material/pbr_specular/attribute0_0.98-0.5-0.44 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR specular amount and color parameters.
+    material/pbr_specular/none_0.98-0.5-0.44 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR specular amount and color parameters.
+    material/pbr_specular/ref_sampler_1_0.98-0.5-0.44 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR specular amount and color parameters.
+    material/pbr_thickness/0.5_0.5_0.98-0.5-0.44 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR thickness and volume attenuation parameters.
+    material/pbr_thickness/0.5_0.5_none [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR thickness and volume attenuation parameters.
+    material/pbr_thickness/0.5_none_0.98-0.5-0.44 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR thickness and volume attenuation parameters.
+    material/pbr_thickness/attribute0_0.5_0.98-0.5-0.44 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR thickness and volume attenuation parameters.
+    material/pbr_thickness/none_0.5_0.98-0.5-0.44 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR thickness and volume attenuation parameters.
+    material/pbr_thickness/ref_sampler_0_0.5_0.98-0.5-0.44 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR thickness and volume attenuation parameters.
+    material/pbr_transmission/0.5 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR transmission from constants, attributes, and samplers.
+    material/pbr_transmission/attribute0 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR transmission from constants, attributes, and samplers.
+    material/pbr_transmission/none [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR transmission from constants, attributes, and samplers.
+    material/pbr_transmission/ref_sampler_0 [passed]  color(ssim=0.999695, psnr=40.2621)
+      Description: Checks PBR transmission from constants, attributes, and samplers.
+    renderer/renderer_ambient/0-0-0_0.5 [passed]  color(ssim=0.99979, psnr=44.815)
+      Description: Checks renderer ambient light color and radiance.
+    renderer/renderer_ambient/0-0-1_0 [passed]  color(ssim=0.994003, psnr=26.0114)
+      Description: Checks renderer ambient light color and radiance.
+    renderer/renderer_ambient/0-0-1_0.5 [passed]  color(ssim=0.99979, psnr=44.815)
+      Description: Checks renderer ambient light color and radiance.
+    renderer/renderer_ambient/0-0-1_4 [passed]  color(ssim=0.99979, psnr=44.815)
+      Description: Checks renderer ambient light color and radiance.
+    renderer/renderer_ambient/0.5-0.5-0.5_0.5 [passed]  color(ssim=0.99979, psnr=44.815)
+      Description: Checks renderer ambient light color and radiance.
+    renderer/renderer_ambient/1-1-1_0.5 [passed]  color(ssim=0.99979, psnr=44.815)
+      Description: Checks renderer ambient light color and radiance.
+    renderer/renderer_background_color/0-0-0-1 [passed]  color(ssim=1, psnr=null)
+      Description: Checks renderer background color and alpha values.
+    renderer/renderer_background_color/0-0-1-0.5 [passed]  color(ssim=0.999979, psnr=49.8917)
+      Description: Checks renderer background color and alpha values.
+    renderer/renderer_background_color/0-0-1-1 [passed]  color(ssim=1, psnr=null)
+      Description: Checks renderer background color and alpha values.
+    renderer/renderer_background_color/0.5-0.5-0.5-1 [passed]  color(ssim=0.999943, psnr=42.1102)
+      Description: Checks renderer background color and alpha values.
+    renderer/renderer_background_image/default [skipped]  device is missing a required feature
+      Description: Checks image-based renderer backgrounds.
+    sampler/image1D/linear_none_none_none_none_none [passed]  color(ssim=0.996796, psnr=36.9529)
+      Description: Checks 1D image filtering, wrapping, transforms, and offsets.
+    sampler/image1D/nearest_none_none_none_none_none [passed]  color(ssim=0.998744, psnr=37.1351)
+      Description: Checks 1D image filtering, wrapping, transforms, and offsets.
+    sampler/image1D/none_clampToEdge_none_none_none_none [passed]  color(ssim=0.996796, psnr=36.9529)
+      Description: Checks 1D image filtering, wrapping, transforms, and offsets.
+    sampler/image1D/none_mirrorRepeat_none_none_none_none [passed]  color(ssim=0.995088, psnr=41.1203)
+      Description: Checks 1D image filtering, wrapping, transforms, and offsets.
+    sampler/image1D/none_none_-0.5--1-0-0-1--0.5-0-0-0-0--0.5-0-1-1-1-1_none_none_none [passed]  color(ssim=0.995362, psnr=38.5871)
+      Description: Checks 1D image filtering, wrapping, transforms, and offsets.
+    sampler/image1D/none_none_none_-1--1-0-0-1--1-0-0-0-0--1-0-1-1-1-1_none_none [passed]  color(ssim=0.998664, psnr=38.0346)
+      Description: Checks 1D image filtering, wrapping, transforms, and offsets.
+    sampler/image1D/none_none_none_none_0.7--0.4-0.6--0.2_none [passed]  color(ssim=0.99846, psnr=35.3068)
+      Description: Checks 1D image filtering, wrapping, transforms, and offsets.
+    sampler/image1D/none_none_none_none_none_0.7--0.4-0.6--0.2 [passed]  color(ssim=0.998606, psnr=42.0279)
+      Description: Checks 1D image filtering, wrapping, transforms, and offsets.
+    sampler/image1D/none_none_none_none_none_none [passed]  color(ssim=0.996796, psnr=36.9529)
+      Description: Checks 1D image filtering, wrapping, transforms, and offsets.
+    sampler/image1D/none_repeat_none_none_none_none [passed]  color(ssim=0.997894, psnr=39.2344)
+      Description: Checks 1D image filtering, wrapping, transforms, and offsets.
+    sampler/image2D/linear_none_none_none_none_none_none [passed]  color(ssim=0.999635, psnr=41.8447)
+      Description: Checks 2D image filtering, wrapping, transforms, and offsets.
+    sampler/image2D/nearest_none_none_none_none_none_none [passed]  color(ssim=0.999675, psnr=41.8182)
+      Description: Checks 2D image filtering, wrapping, transforms, and offsets.
+    sampler/image2D/none_clampToEdge_none_none_none_none_none [passed]  color(ssim=0.999635, psnr=41.8447)
+      Description: Checks 2D image filtering, wrapping, transforms, and offsets.
+    sampler/image2D/none_mirrorRepeat_none_none_none_none_none [passed]  color(ssim=0.99948, psnr=40.3764)
+      Description: Checks 2D image filtering, wrapping, transforms, and offsets.
+    sampler/image2D/none_none_clampToEdge_none_none_none_none [passed]  color(ssim=0.999635, psnr=41.8447)
+      Description: Checks 2D image filtering, wrapping, transforms, and offsets.
+    sampler/image2D/none_none_mirrorRepeat_none_none_none_none [passed]  color(ssim=0.999533, psnr=40.9136)
+      Description: Checks 2D image filtering, wrapping, transforms, and offsets.
+    sampler/image2D/none_none_none_-0.5--1-0-0-1--0.5-0-0-0-0--0.5-0-1-1-1-1_none_none_none [passed]  color(ssim=0.999192, psnr=40.0215)
+      Description: Checks 2D image filtering, wrapping, transforms, and offsets.
+    sampler/image2D/none_none_none_none_-1--1-0-0-1--1-0-0-0-0--1-0-1-1-1-1_none_none [passed]  color(ssim=0.999704, psnr=45.0882)
+      Description: Checks 2D image filtering, wrapping, transforms, and offsets.
+    sampler/image2D/none_none_none_none_none_0.7--0.4-0.6--0.2_none [passed]  color(ssim=0.999472, psnr=41.8189)
+      Description: Checks 2D image filtering, wrapping, transforms, and offsets.
+    sampler/image2D/none_none_none_none_none_none_0.7--0.4-0.6--0.2 [passed]  color(ssim=0.998822, psnr=42.2203)
+      Description: Checks 2D image filtering, wrapping, transforms, and offsets.
+    sampler/image2D/none_none_none_none_none_none_none [passed]  color(ssim=0.999635, psnr=41.8447)
+      Description: Checks 2D image filtering, wrapping, transforms, and offsets.
+    sampler/image2D/none_none_repeat_none_none_none_none [passed]  color(ssim=0.998733, psnr=41.3719)
+      Description: Checks 2D image filtering, wrapping, transforms, and offsets.
+    sampler/image2D/none_repeat_none_none_none_none_none [passed]  color(ssim=0.998822, psnr=40.6862)
+      Description: Checks 2D image filtering, wrapping, transforms, and offsets.
+    sampler/image3D/linear_none_none_none_none_none_none_none [passed]  color(ssim=0.997281, psnr=37.7758)
+      Description: Checks 3D image filtering, wrapping, transforms, and offsets.
+    sampler/image3D/nearest_none_none_none_none_none_none_none [passed]  color(ssim=0.998666, psnr=37.9081)
+      Description: Checks 3D image filtering, wrapping, transforms, and offsets.
+    sampler/image3D/none_clampToEdge_none_none_none_none_none_none [passed]  color(ssim=0.997281, psnr=37.7758)
+      Description: Checks 3D image filtering, wrapping, transforms, and offsets.
+    sampler/image3D/none_mirrorRepeat_none_none_none_none_none_none [passed]  color(ssim=0.996771, psnr=39.034)
+      Description: Checks 3D image filtering, wrapping, transforms, and offsets.
+    sampler/image3D/none_none_clampToEdge_none_none_none_none_none [passed]  color(ssim=0.997281, psnr=37.7758)
+      Description: Checks 3D image filtering, wrapping, transforms, and offsets.
+    sampler/image3D/none_none_mirrorRepeat_none_none_none_none_none [passed]  color(ssim=0.996771, psnr=39.034)
+      Description: Checks 3D image filtering, wrapping, transforms, and offsets.
+    sampler/image3D/none_none_none_clampToEdge_none_none_none_none [passed]  color(ssim=0.997281, psnr=37.7758)
+      Description: Checks 3D image filtering, wrapping, transforms, and offsets.
+    sampler/image3D/none_none_none_mirrorRepeat_none_none_none_none [passed]  color(ssim=0.99727, psnr=38.191)
+      Description: Checks 3D image filtering, wrapping, transforms, and offsets.
+    sampler/image3D/none_none_none_none_-0.5--1-0-0-1--0.5-0-0-0-0--0.5-0-1-1-1-1_none_none_none [passed]  color(ssim=0.99832, psnr=37.6752)
+      Description: Checks 3D image filtering, wrapping, transforms, and offsets.
+    sampler/image3D/none_none_none_none_none_-1--1-0-0-1--1-0-0-0-0--1-0-1-1-1-1_none_none [passed]  color(ssim=0.99839, psnr=39.3676)
+      Description: Checks 3D image filtering, wrapping, transforms, and offsets.
+    sampler/image3D/none_none_none_none_none_none_0.7--0.4-0.6--0.2_none [passed]  color(ssim=0.998204, psnr=36.7074)
+      Description: Checks 3D image filtering, wrapping, transforms, and offsets.
+    sampler/image3D/none_none_none_none_none_none_none_0.7--0.4-0.6--0.2 [passed]  color(ssim=0.998536, psnr=41.4765)
+      Description: Checks 3D image filtering, wrapping, transforms, and offsets.
+    sampler/image3D/none_none_none_none_none_none_none_none [passed]  color(ssim=0.997281, psnr=37.7758)
+      Description: Checks 3D image filtering, wrapping, transforms, and offsets.
+    sampler/image3D/none_none_none_repeat_none_none_none_none [passed]  color(ssim=0.997512, psnr=37.8099)
+      Description: Checks 3D image filtering, wrapping, transforms, and offsets.
+    sampler/image3D/none_none_repeat_none_none_none_none_none [passed]  color(ssim=0.997557, psnr=38.5702)
+      Description: Checks 3D image filtering, wrapping, transforms, and offsets.
+    sampler/image3D/none_repeat_none_none_none_none_none_none [passed]  color(ssim=0.997557, psnr=38.5702)
+      Description: Checks 3D image filtering, wrapping, transforms, and offsets.
+    sampler/primitive/16_1 [passed]  color(ssim=0.996932, psnr=39.6953)
+      Description: Checks primitive sampler offsets and array element widths.
+    sampler/primitive/16_2 [passed]  color(ssim=0.993863, psnr=36.685)
+      Description: Checks primitive sampler offsets and array element widths.
+    sampler/primitive/16_3 [passed]  color(ssim=0.990795, psnr=34.9241)
+      Description: Checks primitive sampler offsets and array element widths.
+    sampler/primitive/16_4 [passed]  color(ssim=0.990795, psnr=34.9241)
+      Description: Checks primitive sampler offsets and array element widths.
+    sampler/primitive/none_1 [passed]  color(ssim=0.996932, psnr=39.5698)
+      Description: Checks primitive sampler offsets and array element widths.
+    sampler/primitive/none_2 [passed]  color(ssim=0.993864, psnr=36.5595)
+      Description: Checks primitive sampler offsets and array element widths.
+    sampler/primitive/none_3 [passed]  color(ssim=0.990796, psnr=34.7986)
+      Description: Checks primitive sampler offsets and array element widths.
+    sampler/primitive/none_4 [passed]  color(ssim=0.990796, psnr=34.7986)
+      Description: Checks primitive sampler offsets and array element widths.
+    sampler/transform/-1--1-0-0-1--1-0-0-0-0--1-0-1-1-1-1_0.7--0.4-0.6--0.2 [passed]  color(ssim=0.999222, psnr=42.7634)
+      Description: Checks transform sampler matrices and output offsets.
+    sampler/transform/-1--1-0-0-1--1-0-0-0-0--1-0-1-1-1-1_none [passed]  color(ssim=0.998586, psnr=42.831)
+      Description: Checks transform sampler matrices and output offsets.
+    sampler/transform/none_0.7--0.4-0.6--0.2 [passed]  color(ssim=0.99913, psnr=47.3523)
+      Description: Checks transform sampler matrices and output offsets.
+    sampler/transform/none_none [passed]  color(ssim=0.997425, psnr=37.9418)
+      Description: Checks transform sampler matrices and output offsets.
+    synchronization/completion_callback_reentry/default [skipped]  device is missing a required feature
+      Description: A frame's completion callback maps and unmaps an array the frame's world uses, polls and queries its own frame (with and without waiting) and maps it; the callback runs once and has finished when anariFrameReady(ANARI_WAIT) returns.
+    synchronization/no_wait_never_blocks/default [passed]  no call waited (anariRenderFrame took 0.008 ms; anariFrameReady(ANARI_NO_WAIT) took 0.000 ms; frame 'duration' query with ANARI_NO_WAIT took 0.000 ms; world 'bounds' query with ANARI_NO_WAIT took 0.000 ms; anariFrameReady(ANARI_NO_WAIT), again took 0.000 ms; the render was held off while the array was mapped)
+      Description: With a render held off by a mapped shared array, anariRenderFrame, anariFrameReady(ANARI_NO_WAIT) and ANARI_NO_WAIT property queries on the frame and world return without waiting; after the unmap, anariFrameReady(ANARI_WAIT) returns true.
+    volume/volume/linear_-1--1--1_none_none_array_array_none [failed]  color(ssim=0.645623, psnr=14.9914); depth(ssim=0.999994, psnr=82.6783)
+      Description: Checks structured volume sampling and transfer-function parameters.
+    volume/volume/nearest_-1--1--1_none_none_array_array_none [failed]  color(ssim=0.634677, psnr=13.8558); depth(ssim=0.999994, psnr=82.6783)
+      Description: Checks structured volume sampling and transfer-function parameters.
+    volume/volume/none_-1--1--1_0.01-0.02-0.5_none_array_array_none [passed]  color(ssim=0.963099, psnr=21.4667); depth(ssim=0.858703, psnr=33.6092)
+      Description: Checks structured volume sampling and transfer-function parameters.
+    volume/volume/none_-1--1--1_none_0.25-0.75_array_array_none [failed]  color(ssim=0.645623, psnr=14.9914); depth(ssim=0.999994, psnr=82.6783)
+      Description: Checks structured volume sampling and transfer-function parameters.
+    volume/volume/none_-1--1--1_none_none_array_array_0.1 [failed]  color(ssim=0.639493, psnr=14.616); depth(ssim=0.999994, psnr=82.6783)
+      Description: Checks structured volume sampling and transfer-function parameters.
+    volume/volume/none_-1--1--1_none_none_array_array_none [failed]  color(ssim=0.645623, psnr=14.9914); depth(ssim=0.999994, psnr=82.6783)
+      Description: Checks structured volume sampling and transfer-function parameters.
+    volume/volume/none_-1--1--1_none_none_array_scalar_none [failed]  color(ssim=0.639504, psnr=14.6158); depth(ssim=0.999994, psnr=82.6783)
+      Description: Checks structured volume sampling and transfer-function parameters.
+    volume/volume/none_-1--1--1_none_none_vec3_array_none [failed]  color(ssim=0.66602, psnr=12.0061); depth(ssim=0.999994, psnr=82.6783)
+      Description: Checks structured volume sampling and transfer-function parameters.
+    volume/volume/none_-1--1--1_none_none_vec4_array_none [failed]  color(ssim=0.570123, psnr=15.7778); depth(ssim=0.999994, psnr=82.6783)
+      Description: Checks structured volume sampling and transfer-function parameters.
+    volume/volume/none_none_none_none_array_array_none [failed]  color(ssim=0.645623, psnr=14.9914); depth(ssim=0.999994, psnr=82.6783)
+      Description: Checks structured volume sampling and transfer-function parameters.

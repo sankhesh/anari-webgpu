@@ -375,6 +375,8 @@ there (`anari_slang_raster/`, `anari_slang_pbr/`), which `skc --replay
 - [COMPATIBILITY.md](COMPATIBILITY.md): what the device promises to
   applications, and the platforms and dependency versions it is tested with
 - [CHANGELOG.md](CHANGELOG.md): changes an application could notice
+- [CONFORMANCE.md](CONFORMANCE.md): results of the ANARI conformance test
+  suite
 - [REVIEW.md](REVIEW.md): what a review checks
 - [AGENTS.md](AGENTS.md): instructions for AI coding agents
 - [SECURITY.md](SECURITY.md): reporting a vulnerability

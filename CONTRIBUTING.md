@@ -57,6 +57,8 @@ Add or update a test with every change in behavior.
 
 The [ANARI conformance test suite](https://github.com/KhronosGroup/ANARI-SDK/tree/next_release/cts)
 is not part of CI. Say in the pull request if you ran it.
+[CONFORMANCE.md](CONFORMANCE.md) has the latest results and how to
+reproduce them.
 
 ## Code style
 

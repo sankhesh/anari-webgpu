@@ -1,0 +1,26 @@
+CTS report: main-a63d939-volume-rate10
+  device: webgpu (default/default)
+  10 cases: 10 passed, 0 failed, 0 skipped
+  by category:
+    volume        10 passed     0 failed     0 skipped
+  all cases:
+    volume/volume/linear_-1--1--1_none_none_array_array_none [passed]  color(ssim=0.981422, psnr=26.6367); depth(ssim=0.999994, psnr=82.6783)
+      Description: Checks structured volume sampling and transfer-function parameters.
+    volume/volume/nearest_-1--1--1_none_none_array_array_none [passed]  color(ssim=0.978946, psnr=26.2268); depth(ssim=0.999994, psnr=82.6783)
+      Description: Checks structured volume sampling and transfer-function parameters.
+    volume/volume/none_-1--1--1_0.01-0.02-0.5_none_array_array_none [passed]  color(ssim=0.998633, psnr=36.7209); depth(ssim=0.858703, psnr=33.6092)
+      Description: Checks structured volume sampling and transfer-function parameters.
+    volume/volume/none_-1--1--1_none_0.25-0.75_array_array_none [passed]  color(ssim=0.981422, psnr=26.6367); depth(ssim=0.999994, psnr=82.6783)
+      Description: Checks structured volume sampling and transfer-function parameters.
+    volume/volume/none_-1--1--1_none_none_array_array_0.1 [passed]  color(ssim=0.981887, psnr=26.7366); depth(ssim=0.999994, psnr=82.6783)
+      Description: Checks structured volume sampling and transfer-function parameters.
+    volume/volume/none_-1--1--1_none_none_array_array_none [passed]  color(ssim=0.981422, psnr=26.6367); depth(ssim=0.999994, psnr=82.6783)
+      Description: Checks structured volume sampling and transfer-function parameters.
+    volume/volume/none_-1--1--1_none_none_array_scalar_none [passed]  color(ssim=0.982038, psnr=26.7463); depth(ssim=0.999994, psnr=82.6783)
+      Description: Checks structured volume sampling and transfer-function parameters.
+    volume/volume/none_-1--1--1_none_none_vec3_array_none [passed]  color(ssim=0.965959, psnr=22.8952); depth(ssim=0.999994, psnr=82.6783)
+      Description: Checks structured volume sampling and transfer-function parameters.
+    volume/volume/none_-1--1--1_none_none_vec4_array_none [passed]  color(ssim=0.959721, psnr=36.0778); depth(ssim=0.999994, psnr=82.6783)
+      Description: Checks structured volume sampling and transfer-function parameters.
+    volume/volume/none_none_none_none_array_array_none [passed]  color(ssim=0.981422, psnr=26.6367); depth(ssim=0.999994, psnr=82.6783)
+      Description: Checks structured volume sampling and transfer-function parameters.

@@ -80,6 +80,10 @@
     <div class="card"><h3>Programmable shading</h3><p>Replace a material, a lighting model or a shader hook with a <a href="https://shader-slang.org">Slang</a> type at run time, through the interfaces shared with VTK in <a href="https://github.com/sankhesh/SlangKit">SlangKit</a>.</p></div>
     <div class="card"><h3>Interactive updates</h3><p>Scene data stays on the GPU between frames. A frame that only moves the camera, a light or an instance uploads nothing.</p></div>
   </div>
+  <p>On the <a href="https://github.com/KhronosGroup/ANARI-SDK/tree/next_release/cts">ANARI
+  conformance test suite</a>, the device passes 263 of the 276 cases that have
+  reference images. <a href="https://github.com/sankhesh/anari-webgpu/blob/main/CONFORMANCE.md">The
+  conformance results</a> explain the other 13 and the skipped cases.</p>
 </section>
 
 <section id="gallery">
@@ -145,6 +149,7 @@ anariCommitParameters(device, material);</code></pre>
   <ul>
     <li><a href="https://github.com/sankhesh/anari-webgpu#readme">README</a>: supported objects, frame channels, the rendering passes and shading overrides</li>
     <li><a href="https://github.com/sankhesh/anari-webgpu/blob/main/COMPATIBILITY.md">Compatibility</a>: what the device promises and what it is tested with</li>
+    <li><a href="https://github.com/sankhesh/anari-webgpu/blob/main/CONFORMANCE.md">Conformance</a>: results of the ANARI conformance test suite</li>
     <li><a href="https://github.com/sankhesh/anari-webgpu/blob/main/CONTRIBUTING.md">Contributing</a></li>
     <li><a href="https://github.com/sankhesh/anari-webgpu/releases">Releases</a></li>
   </ul>
