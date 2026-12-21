@@ -1,4 +1,4 @@
-// Copyright 2026 The anari-webgpu Authors
+// Copyright 2026 Kitware, Inc.
 // SPDX-License-Identifier: Apache-2.0
 // Integration test: glTF-style scene setup with instancing and multi-material
 #include <anari/anari.h>

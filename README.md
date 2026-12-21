@@ -381,6 +381,8 @@ there (`anari_slang_raster/`, `anari_slang_pbr/`), which `skc --replay
 - [AGENTS.md](AGENTS.md): instructions for AI coding agents
 - [SECURITY.md](SECURITY.md): reporting a vulnerability
 - [RELEASING.md](RELEASING.md): how a release is made
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): what we expect of everyone who
+  takes part, and how to report a concern
 
 ## License
 

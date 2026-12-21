@@ -19,6 +19,8 @@ or to helium belong in the
 
 For anything larger than a fix, open an issue first and describe the problem.
 
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Build and test
 
 You need CMake 3.22 or newer, a C++17 compiler, Python 3 (the ANARI SDK's

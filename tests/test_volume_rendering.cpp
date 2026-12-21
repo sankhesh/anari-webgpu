@@ -1,4 +1,4 @@
-// Copyright 2026 The anari-webgpu Authors
+// Copyright 2026 Kitware, Inc.
 // SPDX-License-Identifier: Apache-2.0
 // Integration test: volume rendering with structured regular fields
 #include <anari/anari.h>
