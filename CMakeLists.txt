@@ -87,10 +87,11 @@ if(NOT SlangKit_FOUND)
   set(SLANGKIT_BUILD_TOOLS ON)
   if(EMSCRIPTEN)
     set_property(GLOBAL PROPERTY TARGET_SUPPORTS_SHARED_LIBS FALSE)
+    set(SLANGKIT_USE_SLANG OFF)
   endif()
   FetchContent_Declare(SlangKit
     GIT_REPOSITORY https://github.com/sankhesh/SlangKit.git
-    GIT_TAG 7234bdd9871c2467c3d56a3827fca86040fdefa7)
+    GIT_TAG a26cc9ef9a881029779eff054965da537d78bf96)
   FetchContent_MakeAvailable(SlangKit)
 endif()
 
