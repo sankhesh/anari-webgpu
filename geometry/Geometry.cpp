@@ -328,7 +328,7 @@ void IsosurfaceGeometry::tessellate() const
     const float length = linalg::length(gradient);
     normal = length > 0.f ? -gradient / length : float3(0.f, 0.f, 1.f);
   };
-  auto triangle = [&](const float3 p[3], const float3 n[3], uint32_t index)
+  auto triangle = [&](const float3* p, const float3* n, uint32_t index)
   {
     // The front of a triangle is where the field is lower.
     const float3 face = linalg::cross(p[1] - p[0], p[2] - p[0]);
