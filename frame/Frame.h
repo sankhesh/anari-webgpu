@@ -108,6 +108,7 @@ private:
   void depthToDistance();
   void softwareRender(const std::vector<float4>* backgroundImage);
   void softwareRasterize();
+  void softwareBlend();
   void softwareRaymarchVolume();
 
   //// Data ////
@@ -139,6 +140,12 @@ private:
 
   std::vector<uint8_t> m_pixelBuffer;
   std::vector<float4> m_color;
+  struct BlendedFragment
+  {
+    uint32_t x, y;
+    PixelSample sample;
+  };
+  std::vector<BlendedFragment> m_blended;
   std::vector<float> m_depthBuffer;
   std::vector<float> m_zBuffer;
   std::vector<uint32_t> m_primIdBuffer;
@@ -163,6 +170,9 @@ private:
   WGPUBuffer m_readbackBuffer{ nullptr };
   CachedBuffer m_defaultBuf;
   CachedBuffer m_surfaceDepthBuf;
+  bool m_peelBuffers{ false };
+  CachedBuffer m_peelColorClear;
+  CachedBuffer m_peelDepthClear;
 
   struct UniformPool
   {
@@ -173,6 +183,7 @@ private:
 
   // Clear pass
   WGPUComputePipeline m_clearPipeline{ nullptr };
+  WGPUComputePipeline m_resolvePipeline{ nullptr };
   WGPUShaderModule m_clearShader{ nullptr };
   WGPUBindGroupLayout m_clearBGL{ nullptr };
 

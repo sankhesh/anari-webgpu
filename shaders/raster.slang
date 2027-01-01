@@ -39,7 +39,8 @@ struct RasterUniforms
     uint     quads;
     uint     auxMask;
     uint     drawId;
-    uint2    auxPad;
+    uint     peelSlice;
+    uint     peelPrevious;
     ImageParams image;
 };
 
@@ -69,6 +70,47 @@ struct Aux : IAuxBuffer
 {
     void store(uint i, uint value) { auxBuf[i] = value; }
 };
+
+bool peelVisible(uint pixIdx, uint d)
+{
+    uint n = params.width*params.height;
+    if (d + kDepthTolerance >= depthBufI[pixIdx].load())
+        return false;
+    return params.peelPrevious == 0u
+        || d > depthBufI[pixIdx + params.peelPrevious*n].load() + kDepthTolerance;
+}
+
+void writeDepth(uint pixIdx, float depth)
+{
+    uint d = depthToU32(depth);
+    if (params.peelSlice == 0u)
+        depthBufI[pixIdx].min(d);
+    else if (peelVisible(pixIdx, d))
+        depthBufI[pixIdx + params.peelSlice*params.width*params.height].min(d);
+}
+
+bool depthMatches(uint pixIdx, float depth)
+{
+    uint d = depthToU32(depth);
+    if (params.peelSlice != 0u && !peelVisible(pixIdx, d))
+        return false;
+    uint at = pixIdx + params.peelSlice*params.width*params.height;
+    return d <= depthBufI[at].load() + kDepthTolerance;
+}
+
+void writeColor(uint pixIdx, FragmentContext f, SurfaceSample s, float3 albedo)
+{
+    if (params.peelSlice == 0u) {
+        colorBuf[pixIdx] = f.color;
+        storeAux(Aux(), params.auxMask, pixIdx, f.primitiveId, params.drawId, s.normal, albedo);
+        return;
+    }
+    uint   at  = pixIdx + params.width*params.height;
+    float4 acc = colorBuf[at];
+    colorBuf[at] = float4(acc.rgb + acc.a*f.color.a*f.color.rgb, acc.a*(1.f - f.color.a));
+    if (params.peelSlice == 1u)
+        storeAux(Aux(), params.auxMask, pixIdx, f.primitiveId, params.drawId, s.normal, albedo);
+}
 
 uint3 triangleIndices(uint triIdx)
 {
@@ -242,28 +284,29 @@ void roundPass(uint idx, bool depthPass)
         return;
     for (int py = box.y; py <= box.w; py++) {
         for (int px = box.x; px <= box.z; px++) {
-            RoundHit h;
-            if (!roundHit(params.shape, p, params.clipToModel, params.mvp,
-                          params.width, params.height, px, py, h))
-                continue;
-            RasterSource    source = { lerp(p.c0, p.c1, h.u) };
-            FragmentContext f      = roundFragment(h, idx, px, py);
-            SurfaceSample   s;
-            float           depth;
-            if (!fragmentDepth(source, f, s, depth))
-                continue;
-            uint pixIdx = uint(py)*params.width + uint(px);
-            if (depthPass) {
-                depthBufI[pixIdx].min(depthToU32(depth));
-                continue;
+            for (uint side = 0u; side < (params.peelSlice != 0u ? 2u : 1u); side++) {
+                RoundHit h;
+                if (!roundHit(params.shape, p, params.clipToModel, params.mvp,
+                              params.width, params.height, px, py, side == 1u, h))
+                    break;
+                RasterSource    source = { lerp(p.c0, p.c1, h.u) };
+                FragmentContext f      = roundFragment(h, idx, px, py);
+                SurfaceSample   s;
+                float           depth;
+                if (!fragmentDepth(source, f, s, depth))
+                    continue;
+                uint pixIdx = uint(py)*params.width + uint(px);
+                if (depthPass) {
+                    writeDepth(pixIdx, depth);
+                    continue;
+                }
+                if (!depthMatches(pixIdx, depth))
+                    continue;
+                float3 albedo = f.diffuseColor;
+                if (!surfaceShade(shading, hookBlock.hooks, source, f, s))
+                    continue;
+                writeColor(pixIdx, f, s, albedo);
             }
-            if (depthToU32(depth) > depthBufI[pixIdx].load() + kDepthTolerance)
-                continue;
-            float3 albedo = f.diffuseColor;
-            if (!surfaceShade(shading, hookBlock.hooks, source, f, s))
-                continue;
-            colorBuf[pixIdx] = f.color;
-            storeAux(Aux(), params.auxMask, pixIdx, f.primitiveId, params.drawId, s.normal, albedo);
         }
     }
 }
@@ -296,7 +339,7 @@ void depth_main(uint3 gid : SV_DispatchThreadID)
             if (!fragmentDepth(source, f, s, depth))
                 continue;
             uint pixIdx = uint(py)*params.width + uint(px);
-            depthBufI[pixIdx].min(depthToU32(depth));
+            writeDepth(pixIdx, depth);
         }
     }
 }
@@ -329,13 +372,12 @@ void main(uint3 gid : SV_DispatchThreadID)
             if (!fragmentDepth(source, f, s, depth))
                 continue;
             uint pixIdx = uint(py)*params.width + uint(px);
-            if (depthToU32(depth) > depthBufI[pixIdx].load() + kDepthTolerance)
+            if (!depthMatches(pixIdx, depth))
                 continue;
             float3 albedo = f.diffuseColor;
             if (!surfaceShade(shading, hookBlock.hooks, source, f, s))
                 continue;
-            colorBuf[pixIdx] = f.color;
-            storeAux(Aux(), params.auxMask, pixIdx, f.primitiveId, params.drawId, s.normal, albedo);
+            writeColor(pixIdx, f, s, albedo);
         }
     }
 }

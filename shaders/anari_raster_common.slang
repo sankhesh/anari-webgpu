@@ -291,22 +291,37 @@ public bool roundBounds(RoundPrimitive p, float4x4 mvp, uint width, uint height,
     return box.x <= box.z && box.y <= box.w;
 }
 
-public bool roundHit(uint shape, RoundPrimitive p, float4x4 clipToModel, float4x4 mvp,
-                     uint width, uint height, int px, int py, out RoundHit h)
+Hit roundIntersect(uint shape, RoundPrimitive p, Ray ray)
 {
-    h = RoundHit();
-    float2 size  = float2(float(width), float(height));
-    float2 pixel = float2(float(px), float(py)) + 0.5f;
-    Ray    ray   = unprojectRay(clipToModel, pixelToNdc(pixel, size));
-    Hit    hit   = Hit();
+    Hit hit = Hit();
     if (shape == kShapeSphere)
         intersectSphere(ray, p.p0, p.r0, hit);
     else if (shape == kShapeCurve)
         intersectCurveSegment(ray, p.p0, p.r0, p.p1, p.r1, hit);
     else
         intersectCappedCone(ray, p.p0, p.r0, p.p1, p.r1, p.caps, hit);
+    return hit;
+}
+
+// With 'exit' set, the hit is where the ray leaves the primitive.
+public bool roundHit(uint shape, RoundPrimitive p, float4x4 clipToModel, float4x4 mvp,
+                     uint width, uint height, int px, int py, bool exit, out RoundHit h)
+{
+    h = RoundHit();
+    float2 size  = float2(float(width), float(height));
+    float2 pixel = float2(float(px), float(py)) + 0.5f;
+    Ray    ray   = unprojectRay(clipToModel, pixelToNdc(pixel, size));
+    Hit    hit   = roundIntersect(shape, p, ray);
     if (!hit.found())
         return false;
+    if (exit) {
+        float start = hit.t + 1e-4f * max(p.r0, p.r1);
+        ray.origin  = ray.at(start);
+        ray.tMax    = ray.tMax - start;
+        hit         = roundIntersect(shape, p, ray);
+        if (!hit.found())
+            return false;
+    }
     h.position = ray.at(hit.t);
     h.normal   = hit.normal;
     h.u        = hit.u;

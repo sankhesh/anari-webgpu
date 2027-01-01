@@ -304,7 +304,7 @@ void Frame::initComputeResources()
     desc.nextInChain = nullptr;
     desc.label = WGPUStringView{ "anari_fb_color", 14 };
     desc.usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst;
-    desc.size = numPixels * sizeof(float) * 4;
+    desc.size = uint64_t(numPixels) * sizeof(float) * 4 * (m_peelBuffers ? 2 : 1);
     desc.mappedAtCreation = false;
     m_colorStorageBuf = wgpuDeviceCreateBuffer(device, &desc);
   }
@@ -312,8 +312,8 @@ void Frame::initComputeResources()
     WGPUBufferDescriptor desc{};
     desc.nextInChain = nullptr;
     desc.label = WGPUStringView{ "anari_fb_depth", 14 };
-    desc.usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc;
-    desc.size = numPixels * sizeof(uint32_t);
+    desc.usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst;
+    desc.size = uint64_t(numPixels) * sizeof(uint32_t) * (m_peelBuffers ? 4 : 1);
     desc.mappedAtCreation = false;
     m_depthStorageBuf = wgpuDeviceCreateBuffer(device, &desc);
   }
@@ -340,6 +340,14 @@ void Frame::initComputeResources()
     const float ones[4] = { 1.f, 1.f, 1.f, 1.f };
     m_defaultBuf.upload(state, ones, sizeof(ones), "anari_default");
   }
+  if (m_peelBuffers)
+  {
+    const std::vector<float4> nothing(numPixels, float4(0.f, 0.f, 0.f, 1.f));
+    m_peelColorClear.upload(state, nothing.data(), nothing.size() * sizeof(float4), "anari_peel");
+    const std::vector<float> farthest(numPixels, 1.f);
+    m_peelDepthClear.upload(
+      state, farthest.data(), farthest.size() * sizeof(float), "anari_peel_depth");
+  }
 
   if (!m_pipelinesReady)
     initPipelines();
@@ -364,6 +372,8 @@ void Frame::initPipelines()
     m_clearBGL = makeBGL(device, entries, 4);
     m_clearPipeline =
       makePipeline(device, m_clearShader, m_clearBGL, "anari_clear_pipeline", "main");
+    m_resolvePipeline =
+      makePipeline(device, m_clearShader, m_clearBGL, "anari_resolve_pipeline", "resolve_main");
   }
 
   {
@@ -637,12 +647,16 @@ void Frame::releaseFrameBuffers()
   rel(m_depthStorageBuf, wgpuBufferRelease);
   rel(m_auxStorageBuf, wgpuBufferRelease);
   m_surfaceDepthBuf.release();
+  m_backgroundBuf.release();
+  m_peelColorClear.release();
+  m_peelDepthClear.release();
   m_gpuResourcesInitialized = false;
 }
 
 void Frame::releasePipelines()
 {
   rel(m_clearPipeline, wgpuComputePipelineRelease);
+  rel(m_resolvePipeline, wgpuComputePipelineRelease);
   rel(m_clearShader, wgpuShaderModuleRelease);
   rel(m_clearBGL, wgpuBindGroupLayoutRelease);
 
@@ -1089,6 +1103,30 @@ const std::vector<float4>* Frame::backgroundPixels()
   return &m_background;
 }
 
+static bool blends(const Surface& surface)
+{
+  const Material* material = surface.material();
+  if (const auto* pbr = dynamic_cast<const PhysicallyBasedMaterial*>(material))
+    return pbr->alphaMode() == AlphaMode::BLEND;
+  if (const auto* matte = dynamic_cast<const MatteMaterial*>(material))
+    return matte->alphaMode() == AlphaMode::BLEND;
+  return false;
+}
+
+static bool blends(const World& world)
+{
+  for (const auto* inst : world.instances())
+  {
+    if (!inst || !inst->group())
+      continue;
+    for (const auto* surf : inst->group()->surfaces())
+      if (surf && surf->isValid() && blends(*surf))
+        return true;
+  }
+  return false;
+}
+
+static constexpr uint32_t kBlendedLayers = 8;
 static constexpr size_t kMaxLights = 32;
 static_assert(sizeof(LightRecord) == 48, "LightRecord must match SceneLight");
 
@@ -1161,6 +1199,11 @@ void Frame::render()
 
   if (state->wgpuDevice)
   {
+    if (!m_peelBuffers && blends(*m_world))
+    {
+      m_peelBuffers = true;
+      releaseFrameBuffers();
+    }
     if (!m_gpuResourcesInitialized)
       initComputeResources();
 
@@ -1175,6 +1218,9 @@ void Frame::render()
       const uint32_t aux = auxMask();
       const uint64_t auxSize = auxBytes(aux, numPixels);
       std::vector<DrawRecord> draws;
+      const uint64_t colorStorageBytes = numPixels * 16ULL * (m_peelBuffers ? 2 : 1);
+      const uint64_t depthStorageBytes = numPixels * 4ULL * (m_peelBuffers ? 4 : 1);
+      bool resolveBlended = false;
 
       auto bgc = m_renderer ? m_renderer->background() : float4(0.f, 0.f, 0.f, 1.f);
 
@@ -1249,29 +1295,30 @@ void Frame::render()
         const uint64_t lightSize = kMaxLights * sizeof(LightRecord);
         WGPUBuffer lightBuf = uniformBuffer(lights.data(), lightSize);
 
-        for (auto* inst : m_world->instances())
+        struct Peel
         {
-          if (!inst || !inst->group())
-            continue;
+          uint32_t slice;
+          uint32_t previous;
+          bool depth;
+          bool color;
+        };
+        auto drawSurface = [&](
+                             const Instance* inst, const Surface* surf, uint32_t drawId, Peel peel)
+        {
           mat4 model = inst->xfm();
           mat4 mvp = linalg::mul(vp, model);
           const mat4 modelView = linalg::mul(view, model);
           const mat4 normalMatrix = linalg::transpose(linalg::inverse(modelView));
           const mat4 clipToModel = linalg::inverse(mvp);
 
-          for (auto* surf : inst->group()->surfaces())
           {
-            if (!surf || !surf->isValid())
-              continue;
             const auto* material = surf->material();
             uint32_t shape = SHAPE_TRIANGLES;
             bool quads = false;
             const GeometryBuffers* geom = geometryBuffers(state, surf->geometry(), shape, quads);
             if (!geom)
-              continue;
+              return;
             const SurfaceBuffers& surfColors = colorBuffers(state, *surf);
-            const uint32_t drawId = uint32_t(draws.size());
-            draws.push_back({ surf->id(), inst->id(), surf->geometry() });
 
             const uint32_t count = geom->count;
             const bool norm = geom->normals.buffer != nullptr;
@@ -1316,7 +1363,7 @@ void Frame::render()
                 uint32_t alphaMode;
                 float alphaCutoff;
                 uint32_t quads;
-                uint32_t auxMask, drawId, auxPad[2];
+                uint32_t auxMask, drawId, peelSlice, peelPrevious;
                 ImageUniforms image;
               } pu{};
 
@@ -1329,7 +1376,7 @@ void Frame::render()
               pu.baseColor[0] = bc.x;
               pu.baseColor[1] = bc.y;
               pu.baseColor[2] = bc.z;
-              pu.baseColor[3] = bc.w;
+              pu.baseColor[3] = bc.w * pbrMat->opacity();
               float3 em = pbrMat->emissive();
               pu.emissive[0] = em.x;
               pu.emissive[1] = em.y;
@@ -1352,15 +1399,17 @@ void Frame::render()
               pu.quads = quads ? 1 : 0;
               pu.auxMask = aux;
               pu.drawId = drawId;
+              pu.peelSlice = peel.slice;
+              pu.peelPrevious = peel.previous;
               pu.image = imageUniforms(image);
 
               WGPUBuffer ub = uniformBuffer(&pu, sizeof(pu));
 
               WGPUBindGroup bg = makeBindGroup(device, m_pbrBGL,
-                { { m_colorStorageBuf, numPixels * 16ULL }, { m_depthStorageBuf, numPixels * 4ULL },
-                  { ub, sizeof(pu) }, { posBuf, posSize }, { normBuf, normSize },
-                  { colBuf, colSize }, { idxBuf, idxSize }, { texBuf, texSize },
-                  { lightBuf, lightSize }, { m_auxStorageBuf, auxSize } });
+                { { m_colorStorageBuf, colorStorageBytes },
+                  { m_depthStorageBuf, depthStorageBytes }, { ub, sizeof(pu) }, { posBuf, posSize },
+                  { normBuf, normSize }, { colBuf, colSize }, { idxBuf, idxSize },
+                  { texBuf, texSize }, { lightBuf, lightSize }, { m_auxStorageBuf, auxSize } });
 
               const SlangPipelines* sp = pbrMat->slangOverride().active()
                 ? slangPipelines(
@@ -1376,6 +1425,7 @@ void Frame::render()
               passDesc.nextInChain = nullptr;
               passDesc.label = WGPUStringView{ "anari_pbr_pass", 14 };
               passDesc.timestampWrites = nullptr;
+              if (peel.depth)
               {
                 WGPUComputePassEncoder dpass =
                   wgpuCommandEncoderBeginComputePass(encoder, &passDesc);
@@ -1387,14 +1437,18 @@ void Frame::render()
                 wgpuComputePassEncoderEnd(dpass);
                 wgpuComputePassEncoderRelease(dpass);
               }
-              WGPUComputePassEncoder pass = wgpuCommandEncoderBeginComputePass(encoder, &passDesc);
-              wgpuComputePassEncoderSetPipeline(pass, colorPipeline);
-              wgpuComputePassEncoderSetBindGroup(pass, 0, bg, 0, nullptr);
-              for (const auto& group : slangGroups.groups)
-                wgpuComputePassEncoderSetBindGroup(pass, group.first, group.second, 0, nullptr);
-              wgpuComputePassEncoderDispatchWorkgroups(pass, (count + 255) / 256, 1, 1);
-              wgpuComputePassEncoderEnd(pass);
-              wgpuComputePassEncoderRelease(pass);
+              if (peel.color)
+              {
+                WGPUComputePassEncoder pass =
+                  wgpuCommandEncoderBeginComputePass(encoder, &passDesc);
+                wgpuComputePassEncoderSetPipeline(pass, colorPipeline);
+                wgpuComputePassEncoderSetBindGroup(pass, 0, bg, 0, nullptr);
+                for (const auto& group : slangGroups.groups)
+                  wgpuComputePassEncoderSetBindGroup(pass, group.first, group.second, 0, nullptr);
+                wgpuComputePassEncoderDispatchWorkgroups(pass, (count + 255) / 256, 1, 1);
+                wgpuComputePassEncoderEnd(pass);
+                wgpuComputePassEncoderRelease(pass);
+              }
               wgpuBindGroupRelease(bg);
               for (const auto& group : slangGroups.groups)
                 wgpuBindGroupRelease(group.second);
@@ -1419,7 +1473,7 @@ void Frame::render()
                 uint32_t hasColors, alphaMode;
                 float alphaCutoff;
                 uint32_t quads;
-                uint32_t auxMask, drawId, auxPad[2];
+                uint32_t auxMask, drawId, peelSlice, peelPrevious;
                 ImageUniforms image;
               } ru{};
 
@@ -1431,7 +1485,7 @@ void Frame::render()
               ru.materialColor[0] = matColor.x;
               ru.materialColor[1] = matColor.y;
               ru.materialColor[2] = matColor.z;
-              ru.materialColor[3] = matColor.w;
+              ru.materialColor[3] = matColor.w * (matteMat ? matteMat->opacity() : 1.f);
               ru.ambientRadiance = ambientRad;
               ru.numLights = numLights;
               ru.parallel = parallel;
@@ -1446,15 +1500,17 @@ void Frame::render()
               ru.quads = quads ? 1 : 0;
               ru.auxMask = aux;
               ru.drawId = drawId;
+              ru.peelSlice = peel.slice;
+              ru.peelPrevious = peel.previous;
               ru.image = imageUniforms(image);
 
               WGPUBuffer ub = uniformBuffer(&ru, sizeof(ru));
 
               WGPUBindGroup bg = makeBindGroup(device, m_rasterBGL,
-                { { m_colorStorageBuf, numPixels * 16ULL }, { m_depthStorageBuf, numPixels * 4ULL },
-                  { ub, sizeof(ru) }, { posBuf, posSize }, { normBuf, normSize },
-                  { colBuf, colSize }, { idxBuf, idxSize }, { texBuf, texSize },
-                  { lightBuf, lightSize }, { m_auxStorageBuf, auxSize } });
+                { { m_colorStorageBuf, colorStorageBytes },
+                  { m_depthStorageBuf, depthStorageBytes }, { ub, sizeof(ru) }, { posBuf, posSize },
+                  { normBuf, normSize }, { colBuf, colSize }, { idxBuf, idxSize },
+                  { texBuf, texSize }, { lightBuf, lightSize }, { m_auxStorageBuf, auxSize } });
 
               const SlangPipelines* sp = matteMat && matteMat->slangOverride().active()
                 ? slangPipelines(
@@ -1470,6 +1526,7 @@ void Frame::render()
               passDesc.nextInChain = nullptr;
               passDesc.label = WGPUStringView{ "anari_raster_pass", 17 };
               passDesc.timestampWrites = nullptr;
+              if (peel.depth)
               {
                 WGPUComputePassEncoder dpass =
                   wgpuCommandEncoderBeginComputePass(encoder, &passDesc);
@@ -1481,14 +1538,18 @@ void Frame::render()
                 wgpuComputePassEncoderEnd(dpass);
                 wgpuComputePassEncoderRelease(dpass);
               }
-              WGPUComputePassEncoder pass = wgpuCommandEncoderBeginComputePass(encoder, &passDesc);
-              wgpuComputePassEncoderSetPipeline(pass, colorPipeline);
-              wgpuComputePassEncoderSetBindGroup(pass, 0, bg, 0, nullptr);
-              for (const auto& group : slangGroups.groups)
-                wgpuComputePassEncoderSetBindGroup(pass, group.first, group.second, 0, nullptr);
-              wgpuComputePassEncoderDispatchWorkgroups(pass, (count + 255) / 256, 1, 1);
-              wgpuComputePassEncoderEnd(pass);
-              wgpuComputePassEncoderRelease(pass);
+              if (peel.color)
+              {
+                WGPUComputePassEncoder pass =
+                  wgpuCommandEncoderBeginComputePass(encoder, &passDesc);
+                wgpuComputePassEncoderSetPipeline(pass, colorPipeline);
+                wgpuComputePassEncoderSetBindGroup(pass, 0, bg, 0, nullptr);
+                for (const auto& group : slangGroups.groups)
+                  wgpuComputePassEncoderSetBindGroup(pass, group.first, group.second, 0, nullptr);
+                wgpuComputePassEncoderDispatchWorkgroups(pass, (count + 255) / 256, 1, 1);
+                wgpuComputePassEncoderEnd(pass);
+                wgpuComputePassEncoderRelease(pass);
+              }
               wgpuBindGroupRelease(bg);
               for (const auto& group : slangGroups.groups)
                 wgpuBindGroupRelease(group.second);
@@ -1496,6 +1557,50 @@ void Frame::render()
                 wgpuBufferRelease(buffer);
             }
           }
+        };
+
+        struct BlendedSurface
+        {
+          const Instance* instance;
+          const Surface* surface;
+          uint32_t drawId;
+        };
+        std::vector<BlendedSurface> blended;
+        for (auto* inst : m_world->instances())
+        {
+          if (!inst || !inst->group())
+            continue;
+          for (auto* surf : inst->group()->surfaces())
+          {
+            if (!surf || !surf->isValid())
+              continue;
+            const uint32_t drawId = uint32_t(draws.size());
+            draws.push_back({ surf->id(), inst->id(), surf->geometry() });
+            if (m_peelBuffers && blends(*surf))
+              blended.push_back({ inst, surf, drawId });
+            else
+              drawSurface(inst, surf, drawId, { 0, 0, true, true });
+          }
+        }
+
+        if (!blended.empty())
+        {
+          const uint64_t colorSlice = numPixels * 16ULL;
+          const uint64_t depthSlice = numPixels * 4ULL;
+          wgpuCommandEncoderCopyBufferToBuffer(
+            encoder, m_peelColorClear.buffer, 0, m_colorStorageBuf, colorSlice, colorSlice);
+          for (uint32_t layer = 0; layer < kBlendedLayers; layer++)
+          {
+            const uint32_t slice = layer == 0 ? 1 : 2 + (layer + 1) % 2;
+            const uint32_t previous = layer == 0 ? 0 : layer == 1 ? 1 : 2 + layer % 2;
+            wgpuCommandEncoderCopyBufferToBuffer(encoder, m_peelDepthClear.buffer, 0,
+              m_depthStorageBuf, slice * depthSlice, depthSlice);
+            for (const auto& b : blended)
+              drawSurface(b.instance, b.surface, b.drawId, { slice, previous, true, false });
+            for (const auto& b : blended)
+              drawSurface(b.instance, b.surface, b.drawId, { slice, previous, false, true });
+          }
+          resolveBlended = true;
         }
       }
 
@@ -1632,6 +1737,30 @@ void Frame::render()
         }
       }
 
+      if (resolveBlended)
+      {
+        struct ResolveUniforms
+        {
+          float unused[4];
+          uint32_t width, height, auxMask, keepColor;
+        } resolve{};
+        resolve.width = m_size.x;
+        resolve.height = m_size.y;
+        WGPUBindGroup bg = makeBindGroup(device, m_clearBGL,
+          { { m_colorStorageBuf, colorStorageBytes }, { m_depthStorageBuf, depthStorageBytes },
+            { uniformBuffer(&resolve, sizeof(resolve)), sizeof(resolve) },
+            { m_auxStorageBuf, auxSize } });
+        WGPUComputePassDescriptor passDesc{};
+        passDesc.label = WGPUStringView{ "anari_resolve_pass", 18 };
+        WGPUComputePassEncoder pass = wgpuCommandEncoderBeginComputePass(encoder, &passDesc);
+        wgpuComputePassEncoderSetPipeline(pass, m_resolvePipeline);
+        wgpuComputePassEncoderSetBindGroup(pass, 0, bg, 0, nullptr);
+        wgpuComputePassEncoderDispatchWorkgroups(pass, (numPixels + 255) / 256, 1, 1);
+        wgpuComputePassEncoderEnd(pass);
+        wgpuComputePassEncoderRelease(pass);
+        wgpuBindGroupRelease(bg);
+      }
+
       const uint64_t colorBytes = numPixels * sizeof(float) * 4;
       const bool readDepth = !m_depthBuffer.empty();
       wgpuCommandEncoderCopyBufferToBuffer(
@@ -1738,8 +1867,46 @@ void Frame::softwareRender(const std::vector<float4>* backgroundImage)
       writeSample(x, y,
         PixelSample(backgroundImage ? (*backgroundImage)[size_t(y) * m_size.x + x] : background));
   clearChannels();
+  m_blended.clear();
   softwareRasterize();
   softwareRaymarchVolume();
+  softwareBlend();
+}
+
+void Frame::softwareBlend()
+{
+  auto pixelOf = [&](const BlendedFragment& f) { return f.y * m_size.x + f.x; };
+  std::stable_sort(m_blended.begin(), m_blended.end(),
+    [&](const BlendedFragment& a, const BlendedFragment& b) {
+      return pixelOf(a) != pixelOf(b) ? pixelOf(a) < pixelOf(b) : a.sample.depth < b.sample.depth;
+    });
+  for (size_t first = 0; first < m_blended.size();)
+  {
+    const BlendedFragment& nearest = m_blended[first];
+    const uint32_t pixel = pixelOf(nearest);
+    const uint32_t idx = outputIndex(int(nearest.x), int(nearest.y));
+    float3 color(0.f);
+    float transmittance = 1.f;
+    size_t next = first;
+    for (; next < m_blended.size() && pixelOf(m_blended[next]) == pixel; next++)
+    {
+      const PixelSample& s = m_blended[next].sample;
+      if (s.depth >= m_zBuffer[pixel])
+        continue;
+      color += transmittance * s.color.w * s.color.xyz();
+      transmittance *= 1.f - s.color.w;
+    }
+    if (nearest.sample.depth < m_zBuffer[pixel])
+    {
+      const float4 behind = m_color[idx];
+      m_color[idx] = float4(
+        color + transmittance * behind.xyz(), 1.f - transmittance + transmittance * behind.w);
+      if (!m_depthBuffer.empty())
+        m_depthBuffer[idx] = std::min(m_depthBuffer[idx], nearest.sample.depth);
+      writeChannels(int(nearest.x), int(nearest.y), nearest.sample);
+    }
+    first = next;
+  }
 }
 
 void Frame::depthToDistance()
@@ -1773,7 +1940,12 @@ struct RoundHit
   float3 normal{ 0.f, 0.f, 1.f };
   float u{ 0.f };
   float depth{ 0.f };
+  float distance{ 0.f };
 };
+
+static bool roundHit(GeometryShape shape, const RoundPrimitive& p, uint32_t caps,
+  const mat4& clipToModel, const mat4& mvp, uint32_t width, uint32_t height, int px, int py,
+  float start, RoundHit& h);
 
 static bool roundBounds(
   const RoundPrimitive& p, const mat4& mvp, uint32_t width, uint32_t height, int4& box)
@@ -1888,17 +2060,35 @@ static void intersectDisc(const float3& o, const float3& d, const float3& c, con
   uBest = u;
 }
 
+static float roundHitEpsilon(const RoundPrimitive& p)
+{
+  return 1e-4f * std::max(p.r0, p.r1);
+}
+
 static bool roundHit(GeometryShape shape, const RoundPrimitive& p, uint32_t caps,
   const mat4& clipToModel, const mat4& mvp, uint32_t width, uint32_t height, int px, int py,
-  RoundHit& h)
+  bool exit, RoundHit& h)
+{
+  if (!roundHit(shape, p, caps, clipToModel, mvp, width, height, px, py, 0.f, h))
+    return false;
+  return !exit ||
+    roundHit(
+      shape, p, caps, clipToModel, mvp, width, height, px, py, h.distance + roundHitEpsilon(p), h);
+}
+
+static bool roundHit(GeometryShape shape, const RoundPrimitive& p, uint32_t caps,
+  const mat4& clipToModel, const mat4& mvp, uint32_t width, uint32_t height, int px, int py,
+  float start, RoundHit& h)
 {
   const float2 ndc((px + 0.5f) / width * 2.f - 1.f, 1.f - (py + 0.5f) / height * 2.f);
   const float4 a = linalg::mul(clipToModel, float4(ndc, 0.f, 1.f));
   const float4 b = linalg::mul(clipToModel, float4(ndc, 1.f, 1.f));
-  const float3 o = a.xyz() / a.w;
-  const float3 span = b.xyz() / b.w - o;
-  const float tFar = linalg::length(span);
-  const float3 d = span / tFar;
+  const float3 near = a.xyz() / a.w;
+  const float3 span = b.xyz() / b.w - near;
+  const float length = linalg::length(span);
+  const float3 d = span / length;
+  const float3 o = near + start * d;
+  const float tFar = length - start;
   float t = tFar, u = 0.f;
   float3 n(0.f, 0.f, 1.f);
   if (shape == SHAPE_SPHERE)
@@ -1927,6 +2117,7 @@ static bool roundHit(GeometryShape shape, const RoundPrimitive& p, uint32_t caps
   h.position = o + t * d;
   h.normal = n;
   h.u = u;
+  h.distance = start + t;
   const float4 clip = linalg::mul(mvp, float4(h.position, 1.f));
   if (clip.w <= 0.f)
     return false;
@@ -1978,11 +2169,14 @@ void Frame::softwareRasterize()
           "rendering uses the default shading");
       }
 
+      const bool blend = blends(*surf);
       auto depthTest = [&](int px, int py, float depth)
       {
         const uint32_t idx = py * m_size.x + px;
         if (depth >= m_zBuffer[idx])
           return false;
+        if (blend)
+          return true;
         m_zBuffer[idx] = depth;
         if (!m_depthBuffer.empty())
           m_depthBuffer[outputIndex(px, py)] = depth;
@@ -1998,6 +2192,11 @@ void Frame::softwareRasterize()
         s.instId = inst->id();
         s.normal = linalg::mul(viewToWorld, float4(N, 0.f)).xyz();
         s.albedo = albedo;
+        if (blend)
+        {
+          m_blended.push_back({ uint32_t(px), uint32_t(py), s });
+          return;
+        }
         writeSample(px, py, s);
         writeChannels(px, py, s);
       };
@@ -2096,17 +2295,20 @@ void Frame::softwareRasterize()
           {
             for (int px = box.x; px <= box.z; px++)
             {
-              RoundHit h;
-              if (!roundHit(round->shape(), prims[i], caps[i], clipToModel, mvp, m_size.x, m_size.y,
-                    px, py, h) ||
-                !depthTest(px, py, h.depth))
-                continue;
-              float4 fragColor;
-              float3 albedo;
-              const float3 N = normalToView(h.normal);
-              if (shadeFragment(N, toView(h.position), linalg::lerp(c0, c1, h.u), float2(h.u, 0.f),
-                    fragColor, albedo))
-                writeFragment(px, py, h.depth, i, N, albedo, fragColor);
+              for (int side = 0; side < (blend ? 2 : 1); side++)
+              {
+                RoundHit h;
+                if (!roundHit(round->shape(), prims[i], caps[i], clipToModel, mvp, m_size.x,
+                      m_size.y, px, py, side == 1, h) ||
+                  !depthTest(px, py, h.depth))
+                  break;
+                float4 fragColor;
+                float3 albedo;
+                const float3 N = normalToView(h.normal);
+                if (shadeFragment(N, toView(h.position), linalg::lerp(c0, c1, h.u),
+                      float2(h.u, 0.f), fragColor, albedo))
+                  writeFragment(px, py, h.depth, i, N, albedo, fragColor);
+              }
             }
           }
         }

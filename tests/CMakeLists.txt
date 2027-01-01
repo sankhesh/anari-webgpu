@@ -39,6 +39,7 @@ set(TEST_SOURCES
   test_round_rendering.cpp
   test_frame_channels.cpp
   test_frame_features.cpp
+  test_translucency.cpp
 )
 
 foreach(test_src ${TEST_SOURCES})

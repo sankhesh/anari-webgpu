@@ -68,6 +68,7 @@ struct MatteMaterial : public Material
   float evalOpacity(float2 uv, float colorAlpha) const;
 
   float4 color() const;
+  float opacity() const;
 
   AlphaMode alphaMode() const;
   float alphaCutoff() const { return m_alphaCutoff; }

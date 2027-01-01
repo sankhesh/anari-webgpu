@@ -102,8 +102,7 @@ float MatteMaterial::evalOpacity(float2 uv, float colorAlpha) const
   if (m_opacitySampler && m_opacitySampler->isValid())
     op = m_opacitySampler->eval(uv).x;
 
-  if (m_colorSampler)
-    op *= colorAlpha;
+  op *= colorAlpha;
 
   switch (m_alphaMode)
   {
@@ -120,6 +119,11 @@ float MatteMaterial::evalOpacity(float2 uv, float colorAlpha) const
 float4 MatteMaterial::color() const
 {
   return m_color;
+}
+
+float MatteMaterial::opacity() const
+{
+  return m_opacity;
 }
 
 AlphaMode MatteMaterial::alphaMode() const

@@ -125,3 +125,20 @@ fn main(@builtin(global_invocation_id) gid_0 : vec3<u32>)
     return;
 }
 
+@compute
+@workgroup_size(256, 1, 1)
+fn resolve_main(@builtin(global_invocation_id) gid_1 : vec3<u32>)
+{
+    var n_1 : u32 = params_0.width_0 * params_0.height_0;
+    var idx_1 : u32 = gid_1.x;
+    if(idx_1 >= n_1)
+    {
+        return;
+    }
+    var _S8 : u32 = idx_1 + n_1;
+    var _S9 : f32 = colorBuf_0[_S8].w;
+    colorBuf_0[idx_1] = vec4<f32>(colorBuf_0[_S8].xyz + vec3<f32>(_S9) * colorBuf_0[idx_1].xyz, 1.0f - _S9 + _S9 * colorBuf_0[idx_1].w);
+    depthBuf_0[idx_1] = min(depthBuf_0[idx_1], depthBuf_0[_S8]);
+    return;
+}
+

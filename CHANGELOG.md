@@ -24,6 +24,18 @@ started are in the Git history.
 
 ### Changed
 
+- A material with `alphaMode` `blend` is translucent: its surfaces are
+  composited in depth order with each other, with what lies behind them and
+  with the background, whatever order they are in the world. The GPU
+  renderer used to draw them opaque, and the software renderer kept their
+  alpha without blending. `channel.depth` and the id channels report the
+  nearest surface, blended or not.
+- The GPU renderer applies the `opacity` parameter of `matte` and
+  `physicallyBased`, also for `alphaMode` `mask`. It used to read only the
+  alpha of the color.
+- The opacity of `matte` is always multiplied by the alpha of its color. The
+  software renderer did that only when the color came from a sampler.
+
 - Configure stops when it finds no WebGPU implementation. The build without
   one had not compiled since the device moved to the current WebGPU API, and
   the bundled `webgpu.h` stub it used is removed. A build linked to Dawn

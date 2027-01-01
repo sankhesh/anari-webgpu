@@ -269,7 +269,17 @@ The GPU path renders with compute passes:
   silhouettes, depth and normals.
 - Uniform buffers carry the transforms, the material and ambient radiance, and
   up to 32 directional, point and spot lights in view space.
-- Volumes are ray marched afterward, against the surface depth.
+- Surfaces whose material has `alphaMode` `blend` are drawn after the opaque
+  ones by depth peeling: a layer is one depth pass and one color pass over
+  those surfaces, which finds the nearest fragments behind the previous layer
+  and blends them front to back. A frame peels eight layers, and fragments
+  behind the eighth are left out. Spheres, cylinders, cones and curves
+  contribute the point where the view ray enters them and the point where it
+  leaves. The software renderer sorts the fragments of each pixel instead and
+  has no layer limit.
+- Volumes are ray marched against the depth of the opaque surfaces. Blended
+  surfaces are composited over the volumes, so one that lies behind or inside
+  a volume shows in front of it.
 - The color and depth buffers are read back with `MapAsync`.
 
 ### Buffer caching

@@ -35,3 +35,18 @@ void main(uint3 gid : SV_DispatchThreadID)
     depthBuf[idx] = 1.f;
     storeAux(Aux(), params.auxMask, idx, kNoId, kNoId, float3(0.f), float3(0.f));
 }
+
+[shader("compute")]
+[numthreads(256, 1, 1)]
+void resolve_main(uint3 gid : SV_DispatchThreadID)
+{
+    uint n   = params.width * params.height;
+    uint idx = gid.x;
+    if (idx >= n)
+        return;
+
+    float4 front  = colorBuf[idx + n];
+    float4 behind = colorBuf[idx];
+    colorBuf[idx] = float4(front.rgb + front.a * behind.rgb, 1.f - front.a + front.a * behind.a);
+    depthBuf[idx] = min(depthBuf[idx], depthBuf[idx + n]);
+}
