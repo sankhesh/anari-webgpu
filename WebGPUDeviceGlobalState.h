@@ -10,12 +10,13 @@
 
 // Forward-declare wgpu types to avoid pulling in webgpu.h everywhere.
 // The actual header is only included in implementation files that need it.
-typedef struct WGPUInstanceImpl *WGPUInstance;
-typedef struct WGPUAdapterImpl *WGPUAdapter;
-typedef struct WGPUDeviceImpl *WGPUDevice;
-typedef struct WGPUQueueImpl *WGPUQueue;
+typedef struct WGPUInstanceImpl* WGPUInstance;
+typedef struct WGPUAdapterImpl* WGPUAdapter;
+typedef struct WGPUDeviceImpl* WGPUDevice;
+typedef struct WGPUQueueImpl* WGPUQueue;
 
-namespace anari_webgpu {
+namespace anari_webgpu
+{
 
 #if defined(__EMSCRIPTEN__)
 struct InlineTaskQueue
@@ -23,7 +24,7 @@ struct InlineTaskQueue
   InlineTaskQueue(size_t) {}
 
   template <class F>
-  helium::tasking::Future enqueue(F &&f)
+  helium::tasking::Future enqueue(F&& f)
   {
     std::packaged_task<void()> task(std::forward<F>(f));
     helium::tasking::Future future = task.get_future();
@@ -41,23 +42,23 @@ struct WebGPUDeviceGlobalState : public helium::BaseGlobalDeviceState
   // WebGPU state available to all objects.
   // These handles may be externally provided (shared) or internally created.
   // When externally provided, the device does NOT release them on destruction.
-  WGPUInstance wgpuInstance{nullptr};
-  WGPUAdapter wgpuAdapter{nullptr};
-  WGPUDevice wgpuDevice{nullptr};
-  WGPUQueue wgpuQueue{nullptr};
+  WGPUInstance wgpuInstance{ nullptr };
+  WGPUAdapter wgpuAdapter{ nullptr };
+  WGPUDevice wgpuDevice{ nullptr };
+  WGPUQueue wgpuQueue{ nullptr };
 
   // Ownership flags — false when handles are externally provided
-  bool ownsInstance{true};
-  bool ownsAdapter{true};
-  bool ownsDevice{true};
-  bool ownsQueue{true};
+  bool ownsInstance{ true };
+  bool ownsAdapter{ true };
+  bool ownsDevice{ true };
+  bool ownsQueue{ true };
 
-  uint64_t uploadedBytes{0};
+  uint64_t uploadedBytes{ 0 };
 
 #if defined(__EMSCRIPTEN__)
-  InlineTaskQueue taskQueue{64};
+  InlineTaskQueue taskQueue{ 64 };
 #else
-  helium::tasking::TaskQueue taskQueue{64};
+  helium::tasking::TaskQueue taskQueue{ 64 };
 #endif
   RenderingSemaphore renderingSemaphore;
 
@@ -67,20 +68,21 @@ struct WebGPUDeviceGlobalState : public helium::BaseGlobalDeviceState
 
 // Helper functions/macros ////////////////////////////////////////////////////
 
-inline WebGPUDeviceGlobalState *asWebGPUDeviceState(
-    helium::BaseGlobalDeviceState *s)
+inline WebGPUDeviceGlobalState* asWebGPUDeviceState(helium::BaseGlobalDeviceState* s)
 {
-  return (WebGPUDeviceGlobalState *)s;
+  return (WebGPUDeviceGlobalState*)s;
 }
 
-#define WEBGPU_ANARI_TYPEFOR_SPECIALIZATION(type, anari_type)                  \
-  namespace anari {                                                            \
-  ANARI_TYPEFOR_SPECIALIZATION(type, anari_type);                              \
+#define WEBGPU_ANARI_TYPEFOR_SPECIALIZATION(type, anari_type)                                      \
+  namespace anari                                                                                  \
+  {                                                                                                \
+  ANARI_TYPEFOR_SPECIALIZATION(type, anari_type);                                                  \
   }
 
-#define WEBGPU_ANARI_TYPEFOR_DEFINITION(type)                                  \
-  namespace anari {                                                            \
-  ANARI_TYPEFOR_DEFINITION(type);                                              \
+#define WEBGPU_ANARI_TYPEFOR_DEFINITION(type)                                                      \
+  namespace anari                                                                                  \
+  {                                                                                                \
+  ANARI_TYPEFOR_DEFINITION(type);                                                                  \
   }
 
 } // namespace anari_webgpu

@@ -9,9 +9,10 @@
 #include <string>
 #include <vector>
 
-namespace {
+namespace
+{
 
-std::string readFile(const std::string &path)
+std::string readFile(const std::string& path)
 {
   std::ifstream in(path, std::ios::binary);
   std::stringstream ss;
@@ -21,65 +22,70 @@ std::string readFile(const std::string &path)
 
 } // namespace
 
-int main(int argc, char **argv)
+int main(int argc, char** argv)
 {
-  if (argc < 2) {
+  if (argc < 2)
+  {
     std::fprintf(stderr, "usage: %s <out-dir> [--check <dir>]\n", argv[0]);
     return 2;
   }
   const std::string outDir = argv[1];
   std::string checkDir;
-  for (int i = 2; i < argc; ++i) {
+  for (int i = 2; i < argc; ++i)
+  {
     const std::string arg = argv[i];
     if (arg == "--check" && i + 1 < argc)
       checkDir = argv[++i];
-    else {
+    else
+    {
       std::fprintf(stderr, "unknown argument '%s'\n", arg.c_str());
       return 2;
     }
   }
 
-  if (!slangkit::Compiler::slangAvailable()) {
+  if (!slangkit::Compiler::slangAvailable())
+  {
     std::fprintf(stderr, "Slang is unavailable; the WGSL cannot be regenerated\n");
     return 77;
   }
 
   slangkit::Compiler compiler;
   int failures = 0;
-  for (const std::string &name : anari_webgpu::shaderProgramNames()) {
+  for (const std::string& name : anari_webgpu::shaderProgramNames())
+  {
     slangkit::Program program = anari_webgpu::shaderProgram(name);
     program.precompiled.clear();
     const slangkit::Artifact a = compiler.compileProgram(program);
-    if (!a) {
-      std::fprintf(stderr,
-          "%s.slang failed to compile:\n%s",
-          name.c_str(),
-          a.diagnostics.c_str());
+    if (!a)
+    {
+      std::fprintf(stderr, "%s.slang failed to compile:\n%s", name.c_str(), a.diagnostics.c_str());
       ++failures;
       continue;
     }
-    const std::string text = "// Generated from shaders/" + name
-        + ".slang with its default specializations\n// by SlangKit (Slang "
-        + slangkit::Compiler::slangVersion()
-        + "). Do not edit; regenerate with the\n// anari_webgpu_update_wgsl "
-          "target.\n\n"
-        + a.wgsl;
+    const std::string text = "// Generated from shaders/" + name +
+      ".slang with its default specializations\n// by SlangKit (Slang " +
+      slangkit::Compiler::slangVersion() +
+      "). Do not edit; regenerate with the\n// anari_webgpu_update_wgsl "
+      "target.\n\n" +
+      a.wgsl;
 
     const std::string path = outDir + "/" + name + ".wgsl";
     {
       std::ofstream out(path, std::ios::binary | std::ios::trunc);
       out << text;
-      if (!out) {
+      if (!out)
+      {
         std::fprintf(stderr, "cannot write %s\n", path.c_str());
         ++failures;
         continue;
       }
     }
-    if (!checkDir.empty() && readFile(checkDir + "/" + name + ".wgsl") != text) {
+    if (!checkDir.empty() && readFile(checkDir + "/" + name + ".wgsl") != text)
+    {
       std::fprintf(stderr,
-          "generated/%s.wgsl is stale; run the anari_webgpu_update_wgsl target "
-          "and commit generated/\n",
-          name.c_str());
+        "generated/%s.wgsl is stale; run the anari_webgpu_update_wgsl target "
+        "and commit generated/\n",
+        name.c_str());
       ++failures;
     }
   }

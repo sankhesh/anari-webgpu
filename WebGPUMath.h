@@ -6,7 +6,8 @@
 // helium
 #include "helium/helium_math.h"
 
-namespace anari_webgpu {
+namespace anari_webgpu
+{
 
 using namespace anari::math;
 using namespace helium::math;

@@ -8,10 +8,11 @@
 #include <string>
 #include <vector>
 
-namespace anari_webgpu {
+namespace anari_webgpu
+{
 
 std::vector<std::string> shaderProgramNames();
 
-slangkit::Program shaderProgram(const std::string &name);
+slangkit::Program shaderProgram(const std::string& name);
 
 } // namespace anari_webgpu

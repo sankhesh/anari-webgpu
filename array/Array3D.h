@@ -5,7 +5,8 @@
 
 #include "helium/array/Array3D.h"
 
-namespace anari_webgpu {
+namespace anari_webgpu
+{
 
 using Array3DMemoryDescriptor = helium::Array3DMemoryDescriptor;
 using Array3D = helium::Array3D;

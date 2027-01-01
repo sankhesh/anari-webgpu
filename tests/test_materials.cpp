@@ -9,9 +9,10 @@
 #include <cstdio>
 #include <cstring>
 
-static void statusFunc(const void *, ANARIDevice, ANARIObject,
-    ANARIDataType, ANARIStatusSeverity, ANARIStatusCode,
-    const char *) {}
+static void statusFunc(const void*, ANARIDevice, ANARIObject, ANARIDataType, ANARIStatusSeverity,
+  ANARIStatusCode, const char*)
+{
+}
 
 static ANARILibrary g_library = nullptr;
 
@@ -22,7 +23,8 @@ static ANARILibrary library()
   return g_library;
 }
 
-static ANARIDevice createTestDevice() {
+static ANARIDevice createTestDevice()
+{
   ANARILibrary lib = library();
   assert(lib);
   ANARIDevice dev = anariNewDevice(lib, "default");
@@ -31,7 +33,8 @@ static ANARIDevice createTestDevice() {
 }
 
 // Test: matte material with default color
-static void test_matte_default_color() {
+static void test_matte_default_color()
+{
   printf("  test_matte_default_color...");
   ANARIDevice dev = createTestDevice();
 
@@ -45,12 +48,13 @@ static void test_matte_default_color() {
 }
 
 // Test: matte material with custom RGBA color
-static void test_matte_custom_color() {
+static void test_matte_custom_color()
+{
   printf("  test_matte_custom_color...");
   ANARIDevice dev = createTestDevice();
 
   ANARIMaterial mat = anariNewMaterial(dev, "matte");
-  float color[] = {1.0f, 0.0f, 0.0f, 1.0f};
+  float color[] = { 1.0f, 0.0f, 0.0f, 1.0f };
   anariSetParameter(dev, mat, "color", ANARI_FLOAT32_VEC4, color);
   anariCommitParameters(dev, mat);
   anariRelease(dev, mat);
@@ -59,17 +63,14 @@ static void test_matte_custom_color() {
 }
 
 // Test: matte material with sampler-based color
-static void test_matte_with_sampler() {
+static void test_matte_with_sampler()
+{
   printf("  test_matte_with_sampler...");
   ANARIDevice dev = createTestDevice();
 
   // Create a simple 2x2 texture
-  uint8_t texels[] = {
-    255, 0, 0, 255,    0, 255, 0, 255,
-    0, 0, 255, 255,    255, 255, 0, 255
-  };
-  ANARIArray2D texArray = anariNewArray2D(dev, texels, nullptr, nullptr,
-      ANARI_UFIXED8_VEC4, 2, 2);
+  uint8_t texels[] = { 255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 0, 255 };
+  ANARIArray2D texArray = anariNewArray2D(dev, texels, nullptr, nullptr, ANARI_UFIXED8_VEC4, 2, 2);
 
   ANARISampler sampler = anariNewSampler(dev, "image2D");
   anariSetParameter(dev, sampler, "image", ANARI_ARRAY2D, &texArray);
@@ -87,19 +88,21 @@ static void test_matte_with_sampler() {
 }
 
 // Test: PBR material parameters (metallic, roughness)
-static void test_pbr_material() {
+static void test_pbr_material()
+{
   printf("  test_pbr_material...");
   ANARIDevice dev = createTestDevice();
 
   ANARIMaterial mat = anariNewMaterial(dev, "physicallyBased");
-  if (!mat) {
+  if (!mat)
+  {
     // PBR not yet supported — skip gracefully
     printf(" SKIPPED (not implemented)\n");
     anariRelease(dev, dev);
     return;
   }
 
-  float baseColor[] = {0.9f, 0.1f, 0.1f, 1.0f};
+  float baseColor[] = { 0.9f, 0.1f, 0.1f, 1.0f };
   float metallic = 1.0f;
   float roughness = 0.3f;
 
@@ -114,12 +117,13 @@ static void test_pbr_material() {
 }
 
 // Test: material with opacity
-static void test_material_opacity() {
+static void test_material_opacity()
+{
   printf("  test_material_opacity...");
   ANARIDevice dev = createTestDevice();
 
   ANARIMaterial mat = anariNewMaterial(dev, "matte");
-  float color[] = {0.5f, 0.5f, 0.8f, 0.5f};  // semi-transparent
+  float color[] = { 0.5f, 0.5f, 0.8f, 0.5f }; // semi-transparent
   float opacity = 0.5f;
   anariSetParameter(dev, mat, "color", ANARI_FLOAT32_VEC4, color);
   anariSetParameter(dev, mat, "opacity", ANARI_FLOAT32, &opacity);
@@ -130,7 +134,8 @@ static void test_material_opacity() {
   printf(" PASSED\n");
 }
 
-int main() {
+int main()
+{
   printf("=== Material Tests ===\n");
   test_matte_default_color();
   test_matte_custom_color();

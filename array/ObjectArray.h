@@ -5,7 +5,8 @@
 
 #include "helium/array/ObjectArray.h"
 
-namespace anari_webgpu {
+namespace anari_webgpu
+{
 
 using ObjectArray = helium::ObjectArray;
 

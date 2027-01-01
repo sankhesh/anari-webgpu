@@ -4,20 +4,23 @@
 #include "Camera.h"
 #include <cmath>
 
-namespace anari_webgpu {
+namespace anari_webgpu
+{
 
 // Camera /////////////////////////////////////////////////////////////////////
 
-Camera::Camera(WebGPUDeviceGlobalState *s) : Object(ANARI_CAMERA, s) {}
+Camera::Camera(WebGPUDeviceGlobalState* s)
+  : Object(ANARI_CAMERA, s)
+{
+}
 
-Camera *Camera::createInstance(
-    std::string_view type, WebGPUDeviceGlobalState *s)
+Camera* Camera::createInstance(std::string_view type, WebGPUDeviceGlobalState* s)
 {
   if (type == "perspective")
     return new PerspectiveCamera(s);
   if (type == "orthographic")
     return new OrthographicCamera(s);
-  return (Camera *)new UnknownObject(ANARI_CAMERA, s);
+  return (Camera*)new UnknownObject(ANARI_CAMERA, s);
 }
 
 void Camera::commitParameters()
@@ -51,13 +54,11 @@ mat4 Camera::viewMatrix() const
   const float3 u = linalg::cross(s, f);
 
   mat4 view;
-  view[0] = {s.x, u.x, -f.x, 0.f};
-  view[1] = {s.y, u.y, -f.y, 0.f};
-  view[2] = {s.z, u.z, -f.z, 0.f};
-  view[3] = {-linalg::dot(s, m_position),
-      -linalg::dot(u, m_position),
-      linalg::dot(f, m_position),
-      1.f};
+  view[0] = { s.x, u.x, -f.x, 0.f };
+  view[1] = { s.y, u.y, -f.y, 0.f };
+  view[2] = { s.z, u.z, -f.z, 0.f };
+  view[3] = { -linalg::dot(s, m_position), -linalg::dot(u, m_position), linalg::dot(f, m_position),
+    1.f };
   return view;
 }
 
@@ -86,7 +87,10 @@ mat4 Camera::imageRegionMatrix() const
 
 // PerspectiveCamera //////////////////////////////////////////////////////////
 
-PerspectiveCamera::PerspectiveCamera(WebGPUDeviceGlobalState *s) : Camera(s) {}
+PerspectiveCamera::PerspectiveCamera(WebGPUDeviceGlobalState* s)
+  : Camera(s)
+{
+}
 
 void PerspectiveCamera::commitParameters()
 {
@@ -108,15 +112,14 @@ float PerspectiveCamera::aspect(float frameAspect) const
   return m_aspect.value_or(frameAspect);
 }
 
-mat4 PerspectiveCamera::projectionMatrix(
-    float frameAspect, float near, float far) const
+mat4 PerspectiveCamera::projectionMatrix(float frameAspect, float near, float far) const
 {
   const float th = std::tan(m_fovy / 2.f);
   mat4 proj;
-  proj[0] = {1.f / (aspect(frameAspect) * th), 0.f, 0.f, 0.f};
-  proj[1] = {0.f, 1.f / th, 0.f, 0.f};
-  proj[2] = {0.f, 0.f, far / (near - far), -1.f};
-  proj[3] = {0.f, 0.f, (far * near) / (near - far), 0.f};
+  proj[0] = { 1.f / (aspect(frameAspect) * th), 0.f, 0.f, 0.f };
+  proj[1] = { 0.f, 1.f / th, 0.f, 0.f };
+  proj[2] = { 0.f, 0.f, far / (near - far), -1.f };
+  proj[3] = { 0.f, 0.f, (far * near) / (near - far), 0.f };
   return linalg::mul(imageRegionMatrix(), proj);
 }
 
@@ -127,8 +130,10 @@ bool PerspectiveCamera::isValid() const
 
 // OrthographicCamera /////////////////////////////////////////////////////////
 
-OrthographicCamera::OrthographicCamera(WebGPUDeviceGlobalState *s) : Camera(s)
-{}
+OrthographicCamera::OrthographicCamera(WebGPUDeviceGlobalState* s)
+  : Camera(s)
+{
+}
 
 void OrthographicCamera::commitParameters()
 {
@@ -140,15 +145,14 @@ void OrthographicCamera::commitParameters()
     m_aspect.reset();
 }
 
-mat4 OrthographicCamera::projectionMatrix(
-    float frameAspect, float near, float far) const
+mat4 OrthographicCamera::projectionMatrix(float frameAspect, float near, float far) const
 {
   const float width = m_height * m_aspect.value_or(frameAspect);
   mat4 proj;
-  proj[0] = {2.f / width, 0.f, 0.f, 0.f};
-  proj[1] = {0.f, 2.f / m_height, 0.f, 0.f};
-  proj[2] = {0.f, 0.f, 1.f / (near - far), 0.f};
-  proj[3] = {0.f, 0.f, near / (near - far), 1.f};
+  proj[0] = { 2.f / width, 0.f, 0.f, 0.f };
+  proj[1] = { 0.f, 2.f / m_height, 0.f, 0.f };
+  proj[2] = { 0.f, 0.f, 1.f / (near - far), 0.f };
+  proj[3] = { 0.f, 0.f, near / (near - far), 1.f };
   return linalg::mul(imageRegionMatrix(), proj);
 }
 
@@ -164,4 +168,4 @@ bool OrthographicCamera::isValid() const
 
 } // namespace anari_webgpu
 
-WEBGPU_ANARI_TYPEFOR_DEFINITION(anari_webgpu::Camera *);
+WEBGPU_ANARI_TYPEFOR_DEFINITION(anari_webgpu::Camera*);

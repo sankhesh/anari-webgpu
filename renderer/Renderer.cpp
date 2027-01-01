@@ -5,12 +5,15 @@
 
 #include <algorithm>
 
-namespace anari_webgpu {
+namespace anari_webgpu
+{
 
-Renderer::Renderer(WebGPUDeviceGlobalState *s) : Object(ANARI_RENDERER, s) {}
+Renderer::Renderer(WebGPUDeviceGlobalState* s)
+  : Object(ANARI_RENDERER, s)
+{
+}
 
-Renderer *Renderer::createInstance(
-    std::string_view /* subtype */, WebGPUDeviceGlobalState *s)
+Renderer* Renderer::createInstance(std::string_view /* subtype */, WebGPUDeviceGlobalState* s)
 {
   return new Renderer(s);
 }
@@ -19,8 +22,7 @@ void Renderer::commitParameters()
 {
   m_background = getParam<float4>("background", float4(float3(0.f), 1.f));
   m_ambientRadiance = getParam<float>("ambientRadiance", 1.f);
-  m_volumeSamplingRate =
-      std::clamp(getParam<float>("volumeSamplingRate", 0.5f), 0.001f, 10.f);
+  m_volumeSamplingRate = std::clamp(getParam<float>("volumeSamplingRate", 0.5f), 0.001f, 10.f);
 }
 
 float4 Renderer::background() const
@@ -40,4 +42,4 @@ float Renderer::volumeSamplingRate() const
 
 } // namespace anari_webgpu
 
-WEBGPU_ANARI_TYPEFOR_DEFINITION(anari_webgpu::Renderer *);
+WEBGPU_ANARI_TYPEFOR_DEFINITION(anari_webgpu::Renderer*);

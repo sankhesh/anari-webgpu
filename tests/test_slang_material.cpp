@@ -12,8 +12,8 @@
 
 static std::string g_errors;
 
-static void statusFunc(const void *, ANARIDevice, ANARIObject, ANARIDataType,
-    ANARIStatusSeverity severity, ANARIStatusCode, const char *msg)
+static void statusFunc(const void*, ANARIDevice, ANARIObject, ANARIDataType,
+  ANARIStatusSeverity severity, ANARIStatusCode, const char* msg)
 {
   if (severity <= ANARI_SEVERITY_ERROR)
     g_errors += msg;
@@ -21,7 +21,7 @@ static void statusFunc(const void *, ANARIDevice, ANARIObject, ANARIDataType,
     fprintf(stderr, "[%s] %s\n", severity == ANARI_SEVERITY_ERROR ? "ERROR" : "WARN", msg);
 }
 
-static const char *kModule = R"(
+static const char* kModule = R"(
 module test_tint;
 import slangkit_shading;
 import slangkit_hooks;
@@ -96,8 +96,8 @@ static Scene createScene()
   Scene s{};
   ANARILibrary lib = library();
   s.device = anariNewDevice(lib, "default");
-  float vertices[] = {-1.f, -1.f, -2.f, 1.f, -1.f, -2.f, 0.f, 1.f, -2.f};
-  float normals[] = {0, 0, 1, 0, 0, 1, 0, 0, 1};
+  float vertices[] = { -1.f, -1.f, -2.f, 1.f, -1.f, -2.f, 0.f, 1.f, -2.f };
+  float normals[] = { 0, 0, 1, 0, 0, 1, 0, 0, 1 };
   ANARIArray1D posArr = anariNewArray1D(s.device, vertices, 0, 0, ANARI_FLOAT32_VEC3, 3);
   ANARIArray1D normArr = anariNewArray1D(s.device, normals, 0, 0, ANARI_FLOAT32_VEC3, 3);
   ANARIGeometry geom = anariNewGeometry(s.device, "triangle");
@@ -105,7 +105,7 @@ static Scene createScene()
   anariSetParameter(s.device, geom, "vertex.normal", ANARI_ARRAY1D, &normArr);
   anariCommitParameters(s.device, geom);
   s.material = anariNewMaterial(s.device, "matte");
-  float white[] = {1, 1, 1, 1};
+  float white[] = { 1, 1, 1, 1 };
   anariSetParameter(s.device, s.material, "color", ANARI_FLOAT32_VEC4, white);
   anariCommitParameters(s.device, s.material);
   ANARISurface surf = anariNewSurface(s.device);
@@ -113,7 +113,7 @@ static Scene createScene()
   anariSetParameter(s.device, surf, "material", ANARI_MATERIAL, &s.material);
   anariCommitParameters(s.device, surf);
   ANARILight light = anariNewLight(s.device, "directional");
-  float lightDir[] = {0, 0, -1};
+  float lightDir[] = { 0, 0, -1 };
   anariSetParameter(s.device, light, "direction", ANARI_FLOAT32_VEC3, lightDir);
   anariCommitParameters(s.device, light);
   s.world = anariNewWorld(s.device);
@@ -123,7 +123,7 @@ static Scene createScene()
   anariSetParameter(s.device, s.world, "light", ANARI_ARRAY1D, &lightArr);
   anariCommitParameters(s.device, s.world);
   s.camera = anariNewCamera(s.device, "perspective");
-  float camPos[] = {0, 0, 0}, camDir[] = {0, 0, -1}, camUp[] = {0, 1, 0};
+  float camPos[] = { 0, 0, 0 }, camDir[] = { 0, 0, -1 }, camUp[] = { 0, 1, 0 };
   float fovy = 1.0472f, aspect = 1.f;
   anariSetParameter(s.device, s.camera, "position", ANARI_FLOAT32_VEC3, camPos);
   anariSetParameter(s.device, s.camera, "direction", ANARI_FLOAT32_VEC3, camDir);
@@ -132,11 +132,11 @@ static Scene createScene()
   anariSetParameter(s.device, s.camera, "aspect", ANARI_FLOAT32, &aspect);
   anariCommitParameters(s.device, s.camera);
   s.renderer = anariNewRenderer(s.device, "default");
-  float bg[] = {0, 0, 0, 1};
+  float bg[] = { 0, 0, 0, 1 };
   anariSetParameter(s.device, s.renderer, "background", ANARI_FLOAT32_VEC4, bg);
   anariCommitParameters(s.device, s.renderer);
   s.frame = anariNewFrame(s.device);
-  uint32_t size[] = {kSize, kSize};
+  uint32_t size[] = { kSize, kSize };
   ANARIDataType colorType = ANARI_UFIXED8_VEC4;
   anariSetParameter(s.device, s.frame, "size", ANARI_UINT32_VEC2, size);
   anariSetParameter(s.device, s.frame, "channel.color", ANARI_DATA_TYPE, &colorType);
@@ -154,14 +154,14 @@ static Scene createScene()
   return s;
 }
 
-static void render(Scene &s, int rgb[3])
+static void render(Scene& s, int rgb[3])
 {
   anariRenderFrame(s.device, s.frame);
   anariFrameReady(s.device, s.frame, ANARI_WAIT);
   uint32_t w, h;
   ANARIDataType type;
-  const auto *px = static_cast<const uint8_t *>(
-      anariMapFrame(s.device, s.frame, "channel.color", &w, &h, &type));
+  const auto* px =
+    static_cast<const uint8_t*>(anariMapFrame(s.device, s.frame, "channel.color", &w, &h, &type));
   const int i = ((h / 2) * w + w / 2) * 4;
   for (int c = 0; c < 3; ++c)
     rgb[c] = px[i + c];
@@ -184,7 +184,7 @@ static bool same(const int a[3], const int b[3])
   return true;
 }
 
-static int fail(const char *what, const int rgb[3])
+static int fail(const char* what, const int rgb[3])
 {
   fprintf(stderr, "FAILED: %s (center pixel %d, %d, %d)\n", what, rgb[0], rgb[1], rgb[2]);
   return 1;
@@ -212,25 +212,28 @@ int main()
   Scene s = createScene();
   int defaults[3], rgb[3];
   render(s, defaults);
-  void *gpu = nullptr;
-  anariGetProperty(s.device, s.device, "webgpu.device", ANARI_VOID_POINTER, &gpu,
-      sizeof(gpu), ANARI_WAIT);
-  if (!gpu) {
+  void* gpu = nullptr;
+  anariGetProperty(
+    s.device, s.device, "webgpu.device", ANARI_VOID_POINTER, &gpu, sizeof(gpu), ANARI_WAIT);
+  if (!gpu)
+  {
     printf("No WebGPU device; skipping.\n");
     return 77;
   }
 
-  const char *materialType = "Tinted";
-  float green[] = {0, 1, 0, 1};
-  float identity[] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+  const char* materialType = "Tinted";
+  float green[] = { 0, 1, 0, 1 };
+  float identity[] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
   anariSetParameter(s.device, s.material, "slang.source", ANARI_STRING, kModule);
   anariSetParameter(s.device, s.material, "slang.material", ANARI_STRING, materialType);
   anariSetParameter(s.device, s.material, "slang.material.tint", ANARI_FLOAT32_VEC4, green);
-  anariSetParameter(s.device, s.material, "slang.material.colorMatrix", ANARI_FLOAT32_MAT3, identity);
+  anariSetParameter(
+    s.device, s.material, "slang.material.colorMatrix", ANARI_FLOAT32_MAT3, identity);
   anariCommitParameters(s.device, s.material);
   render(s, rgb);
-  if (g_errors.find("Slang is disabled") != std::string::npos
-      || g_errors.find("built without Slang") != std::string::npos) {
+  if (g_errors.find("Slang is disabled") != std::string::npos ||
+    g_errors.find("built without Slang") != std::string::npos)
+  {
     printf("Slang is unavailable; skipping.\n");
     return 77;
   }
@@ -246,16 +249,15 @@ int main()
   program << std::ifstream(bundle / "program.slang").rdbuf();
   helper << std::ifstream(bundle / "program-module0.slang").rdbuf();
   user << std::ifstream(bundle / "module0.slang").rdbuf();
-  if (options.str().find("label anari_slang_raster\n") == std::string::npos
-      || options.str().find("specialize IMaterial=Tinted\n") == std::string::npos
-      || program.str().find("depth_main") == std::string::npos
-      || helper.str().find("module anari_raster_common;") == std::string::npos
-      || user.str() != kModule)
+  if (options.str().find("label anari_slang_raster\n") == std::string::npos ||
+    options.str().find("specialize IMaterial=Tinted\n") == std::string::npos ||
+    program.str().find("depth_main") == std::string::npos ||
+    helper.str().find("module anari_raster_common;") == std::string::npos || user.str() != kModule)
     return fail("SLANGKIT_DUMP_DIR did not get a bundle for the override", rgb);
   printf(" PASSED\n");
 
   printf("  value update (mat3)...");
-  float swapGB[] = {1, 0, 0, 0, 0, 1, 0, 1, 0};
+  float swapGB[] = { 1, 0, 0, 0, 0, 1, 0, 1, 0 };
   anariSetParameter(s.device, s.material, "slang.material.colorMatrix", ANARI_FLOAT32_MAT3, swapGB);
   anariCommitParameters(s.device, s.material);
   render(s, rgb);
@@ -264,7 +266,7 @@ int main()
   printf(" PASSED\n");
 
   printf("  value update (mat2)...");
-  float swapRG[] = {0, 1, 1, 0};
+  float swapRG[] = { 0, 1, 1, 0 };
   anariSetParameter(s.device, s.material, "slang.material", ANARI_STRING, "Swapped");
   anariSetParameter(s.device, s.material, "slang.material.swap", ANARI_FLOAT32_MAT2, swapRG);
   anariCommitParameters(s.device, s.material);
@@ -308,7 +310,7 @@ int main()
   printf(" PASSED\n");
 
   printf("  shader hooks...");
-  float magenta[] = {1, 0, 1};
+  float magenta[] = { 1, 0, 1 };
   anariUnsetParameter(s.device, s.material, "slang.material");
   anariSetParameter(s.device, s.material, "slang.hooks", ANARI_STRING, "Paint");
   anariSetParameter(s.device, s.material, "slang.hooks.tint", ANARI_FLOAT32_VEC3, magenta);
@@ -335,7 +337,7 @@ int main()
   printf(" PASSED\n");
 
   printf("  broken override...");
-  const char *missing = "NoSuchMaterial";
+  const char* missing = "NoSuchMaterial";
   g_errors.clear();
   anariSetParameter(s.device, s.material, "slang.material", ANARI_STRING, missing);
   anariCommitParameters(s.device, s.material);

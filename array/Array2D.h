@@ -5,7 +5,8 @@
 
 #include "helium/array/Array2D.h"
 
-namespace anari_webgpu {
+namespace anari_webgpu
+{
 
 using Array2DMemoryDescriptor = helium::Array2DMemoryDescriptor;
 using Array2D = helium::Array2D;

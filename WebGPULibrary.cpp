@@ -6,30 +6,31 @@
 #include "anari_library_webgpu_export.h"
 #include "anari_library_webgpu_queries.h"
 
-namespace anari_webgpu {
+namespace anari_webgpu
+{
 
 struct WebGPULibrary : public anari::LibraryImpl
 {
-  WebGPULibrary(
-      void *lib, ANARIStatusCallback defaultStatusCB, const void *statusCBPtr);
+  WebGPULibrary(void* lib, ANARIStatusCallback defaultStatusCB, const void* statusCBPtr);
 
-  ANARIDevice newDevice(const char *subtype) override;
-  const char **getDeviceExtensions(const char *deviceType) override;
+  ANARIDevice newDevice(const char* subtype) override;
+  const char** getDeviceExtensions(const char* deviceType) override;
 };
 
 // Definitions ////////////////////////////////////////////////////////////////
 
 WebGPULibrary::WebGPULibrary(
-    void *lib, ANARIStatusCallback defaultStatusCB, const void *statusCBPtr)
-    : anari::LibraryImpl(lib, defaultStatusCB, statusCBPtr)
-{}
+  void* lib, ANARIStatusCallback defaultStatusCB, const void* statusCBPtr)
+  : anari::LibraryImpl(lib, defaultStatusCB, statusCBPtr)
+{
+}
 
-ANARIDevice WebGPULibrary::newDevice(const char * /*subtype*/)
+ANARIDevice WebGPULibrary::newDevice(const char* /*subtype*/)
 {
   return (ANARIDevice) new WebGPUDevice(this_library());
 }
 
-const char **WebGPULibrary::getDeviceExtensions(const char * /*deviceType*/)
+const char** WebGPULibrary::getDeviceExtensions(const char* /*deviceType*/)
 {
   return query_extensions();
 }
@@ -38,8 +39,7 @@ const char **WebGPULibrary::getDeviceExtensions(const char * /*deviceType*/)
 
 // Define library entrypoint //////////////////////////////////////////////////
 
-extern "C" WEBGPU_EXPORT ANARI_DEFINE_LIBRARY_ENTRYPOINT(
-    webgpu, handle, scb, scbPtr)
+extern "C" WEBGPU_EXPORT ANARI_DEFINE_LIBRARY_ENTRYPOINT(webgpu, handle, scb, scbPtr)
 {
   return (ANARILibrary) new anari_webgpu::WebGPULibrary(handle, scb, scbPtr);
 }

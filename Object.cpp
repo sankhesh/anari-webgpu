@@ -3,13 +3,15 @@
 
 #include "Object.h"
 
-namespace anari_webgpu {
+namespace anari_webgpu
+{
 
 // Object definitions /////////////////////////////////////////////////////////
 
-Object::Object(ANARIDataType type, WebGPUDeviceGlobalState *s)
-    : helium::BaseObject(type, s)
-{}
+Object::Object(ANARIDataType type, WebGPUDeviceGlobalState* s)
+  : helium::BaseObject(type, s)
+{
+}
 
 void Object::commitParameters()
 {
@@ -21,13 +23,11 @@ void Object::finalize()
   // no-op
 }
 
-bool Object::getProperty(const std::string_view &name,
-    ANARIDataType type,
-    void *ptr,
-    uint64_t size,
-    uint32_t flags)
+bool Object::getProperty(
+  const std::string_view& name, ANARIDataType type, void* ptr, uint64_t size, uint32_t flags)
 {
-  if (name == "valid" && type == ANARI_BOOL) {
+  if (name == "valid" && type == ANARI_BOOL)
+  {
     helium::writeToVoidP(ptr, isValid());
     return true;
   }
@@ -40,16 +40,17 @@ bool Object::isValid() const
   return true;
 }
 
-WebGPUDeviceGlobalState *Object::deviceState() const
+WebGPUDeviceGlobalState* Object::deviceState() const
 {
-  return (WebGPUDeviceGlobalState *)helium::BaseObject::m_state;
+  return (WebGPUDeviceGlobalState*)helium::BaseObject::m_state;
 }
 
 // UnknownObject definitions //////////////////////////////////////////////////
 
-UnknownObject::UnknownObject(ANARIDataType type, WebGPUDeviceGlobalState *s)
-    : Object(type, s)
-{}
+UnknownObject::UnknownObject(ANARIDataType type, WebGPUDeviceGlobalState* s)
+  : Object(type, s)
+{
+}
 
 bool UnknownObject::isValid() const
 {
@@ -58,4 +59,4 @@ bool UnknownObject::isValid() const
 
 } // namespace anari_webgpu
 
-WEBGPU_ANARI_TYPEFOR_DEFINITION(anari_webgpu::Object *);
+WEBGPU_ANARI_TYPEFOR_DEFINITION(anari_webgpu::Object*);

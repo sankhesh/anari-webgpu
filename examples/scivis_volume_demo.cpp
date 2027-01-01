@@ -8,23 +8,24 @@
 #include <cstring>
 #include <vector>
 
-static void statusFunc(const void *, ANARIDevice, ANARIObject, ANARIDataType,
-    ANARIStatusSeverity severity, ANARIStatusCode, const char *message)
+static void statusFunc(const void*, ANARIDevice, ANARIObject, ANARIDataType,
+  ANARIStatusSeverity severity, ANARIStatusCode, const char* message)
 {
   if (severity <= ANARI_SEVERITY_WARNING)
     fprintf(stderr, "[anari] %s\n", message);
 }
 
-static void savePPM(
-    const char *filename, const uint8_t *pixels, int width, int height)
+static void savePPM(const char* filename, const uint8_t* pixels, int width, int height)
 {
-  FILE *f = fopen(filename, "wb");
+  FILE* f = fopen(filename, "wb");
   if (!f)
     return;
   fprintf(f, "P6\n%d %d\n255\n", width, height);
-  for (int y = 0; y < height; y++) {
-    for (int x = 0; x < width; x++) {
-      const uint8_t *p = pixels + ((height - 1 - y) * width + x) * 4;
+  for (int y = 0; y < height; y++)
+  {
+    for (int x = 0; x < width; x++)
+    {
+      const uint8_t* p = pixels + ((height - 1 - y) * width + x) * 4;
       fwrite(p, 1, 3, f);
     }
   }
@@ -36,12 +37,14 @@ int main()
   printf("=== SciVis Volume Rendering Demo ===\n\n");
 
   ANARILibrary lib = anariLoadLibrary("webgpu", statusFunc, nullptr);
-  if (!lib) {
+  if (!lib)
+  {
     fprintf(stderr, "Failed to load webgpu library\n");
     return 1;
   }
   ANARIDevice dev = anariNewDevice(lib, "default");
-  if (!dev) {
+  if (!dev)
+  {
     fprintf(stderr, "Failed to create device\n");
     return 1;
   }
@@ -52,9 +55,12 @@ int main()
   const int N = 128;
   printf("Generating %dx%dx%d scalar field...\n", N, N, N);
   std::vector<float> voxels((size_t)N * N * N);
-  for (int z = 0; z < N; z++) {
-    for (int y = 0; y < N; y++) {
-      for (int x = 0; x < N; x++) {
+  for (int z = 0; z < N; z++)
+  {
+    for (int y = 0; y < N; y++)
+    {
+      for (int x = 0; x < N; x++)
+      {
         float fx = 2.f * (x + 0.5f) / N - 1.f;
         float fy = 2.f * (y + 0.5f) / N - 1.f;
         float fz = 2.f * (z + 0.5f) / N - 1.f;
@@ -69,40 +75,52 @@ int main()
     }
   }
 
-  ANARIArray3D data =
-      anariNewArray3D(dev, voxels.data(), 0, 0, ANARI_FLOAT32, N, N, N);
+  ANARIArray3D data = anariNewArray3D(dev, voxels.data(), 0, 0, ANARI_FLOAT32, N, N, N);
   ANARISpatialField field = anariNewSpatialField(dev, "structuredRegular");
   anariSetParameter(dev, field, "data", ANARI_ARRAY3D, &data);
-  float origin[] = {-1.f, -1.f, -1.f};
-  float spacing[] = {2.f / (N - 1), 2.f / (N - 1), 2.f / (N - 1)};
+  float origin[] = { -1.f, -1.f, -1.f };
+  float spacing[] = { 2.f / (N - 1), 2.f / (N - 1), 2.f / (N - 1) };
   anariSetParameter(dev, field, "origin", ANARI_FLOAT32_VEC3, origin);
   anariSetParameter(dev, field, "spacing", ANARI_FLOAT32_VEC3, spacing);
   anariCommitParameters(dev, field);
 
   const int TF_N = 8;
   float tfColors[TF_N * 3] = {
-      0.10f, 0.15f, 0.45f,
-      0.15f, 0.35f, 0.80f,
-      0.20f, 0.65f, 0.85f,
-      0.55f, 0.85f, 0.60f,
-      0.95f, 0.90f, 0.40f,
-      0.98f, 0.60f, 0.20f,
-      0.90f, 0.25f, 0.15f,
-      0.98f, 0.95f, 0.90f,
+    0.10f,
+    0.15f,
+    0.45f,
+    0.15f,
+    0.35f,
+    0.80f,
+    0.20f,
+    0.65f,
+    0.85f,
+    0.55f,
+    0.85f,
+    0.60f,
+    0.95f,
+    0.90f,
+    0.40f,
+    0.98f,
+    0.60f,
+    0.20f,
+    0.90f,
+    0.25f,
+    0.15f,
+    0.98f,
+    0.95f,
+    0.90f,
   };
-  float tfOpacity[TF_N] = {
-      0.00f, 0.00f, 0.00f, 0.03f, 0.45f, 0.06f, 0.90f, 1.00f};
+  float tfOpacity[TF_N] = { 0.00f, 0.00f, 0.00f, 0.03f, 0.45f, 0.06f, 0.90f, 1.00f };
 
-  ANARIArray1D colorArr =
-      anariNewArray1D(dev, tfColors, 0, 0, ANARI_FLOAT32_VEC3, TF_N);
-  ANARIArray1D opacArr =
-      anariNewArray1D(dev, tfOpacity, 0, 0, ANARI_FLOAT32, TF_N);
+  ANARIArray1D colorArr = anariNewArray1D(dev, tfColors, 0, 0, ANARI_FLOAT32_VEC3, TF_N);
+  ANARIArray1D opacArr = anariNewArray1D(dev, tfOpacity, 0, 0, ANARI_FLOAT32, TF_N);
 
   ANARIVolume vol = anariNewVolume(dev, "transferFunction1D");
   anariSetParameter(dev, vol, "value", ANARI_SPATIAL_FIELD, &field);
   anariSetParameter(dev, vol, "color", ANARI_ARRAY1D, &colorArr);
   anariSetParameter(dev, vol, "opacity", ANARI_ARRAY1D, &opacArr);
-  float valueRange[] = {0.f, 1.f};
+  float valueRange[] = { 0.f, 1.f };
   anariSetParameter(dev, vol, "valueRange", ANARI_FLOAT32_BOX1, valueRange);
   float unitDistance = 0.05f;
   anariSetParameter(dev, vol, "unitDistance", ANARI_FLOAT32, &unitDistance);
@@ -114,16 +132,15 @@ int main()
   anariCommitParameters(dev, world);
 
   ANARICamera camera = anariNewCamera(dev, "perspective");
-  float camPos[] = {1.30f, 0.95f, 1.55f};
+  float camPos[] = { 1.30f, 0.95f, 1.55f };
   float camDir[3];
   float len = 0.f;
   for (int i = 0; i < 3; i++)
     camDir[i] = -camPos[i];
-  len = sqrtf(camDir[0] * camDir[0] + camDir[1] * camDir[1]
-      + camDir[2] * camDir[2]);
+  len = sqrtf(camDir[0] * camDir[0] + camDir[1] * camDir[1] + camDir[2] * camDir[2]);
   for (int i = 0; i < 3; i++)
     camDir[i] /= len;
-  float camUp[] = {0.f, 1.f, 0.f};
+  float camUp[] = { 0.f, 1.f, 0.f };
   float fovy = 40.0f * (float)M_PI / 180.0f;
   float aspect = (float)width / height;
   anariSetParameter(dev, camera, "position", ANARI_FLOAT32_VEC3, camPos);
@@ -134,12 +151,12 @@ int main()
   anariCommitParameters(dev, camera);
 
   ANARIRenderer renderer = anariNewRenderer(dev, "default");
-  float bg[] = {0.02f, 0.02f, 0.05f, 1.f};
+  float bg[] = { 0.02f, 0.02f, 0.05f, 1.f };
   anariSetParameter(dev, renderer, "background", ANARI_FLOAT32_VEC4, bg);
   anariCommitParameters(dev, renderer);
 
   ANARIFrame frame = anariNewFrame(dev);
-  uint32_t size[] = {(uint32_t)width, (uint32_t)height};
+  uint32_t size[] = { (uint32_t)width, (uint32_t)height };
   ANARIDataType colorType = ANARI_UFIXED8_VEC4;
   anariSetParameter(dev, frame, "size", ANARI_UINT32_VEC2, size);
   anariSetParameter(dev, frame, "channel.color", ANARI_DATA_TYPE, &colorType);
@@ -154,13 +171,15 @@ int main()
 
   uint32_t fbW, fbH;
   ANARIDataType fbType;
-  const void *pixels =
-      anariMapFrame(dev, frame, "channel.color", &fbW, &fbH, &fbType);
-  if (pixels) {
-    savePPM("scivis_volume_demo.ppm", (const uint8_t *)pixels, fbW, fbH);
+  const void* pixels = anariMapFrame(dev, frame, "channel.color", &fbW, &fbH, &fbType);
+  if (pixels)
+  {
+    savePPM("scivis_volume_demo.ppm", (const uint8_t*)pixels, fbW, fbH);
     printf("Saved: scivis_volume_demo.ppm (%ux%u)\n", fbW, fbH);
     anariUnmapFrame(dev, frame, "channel.color");
-  } else {
+  }
+  else
+  {
     fprintf(stderr, "Failed to map frame\n");
   }
 

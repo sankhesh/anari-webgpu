@@ -3,14 +3,15 @@
 
 #include "World.h"
 
-namespace anari_webgpu {
+namespace anari_webgpu
+{
 
-World::World(WebGPUDeviceGlobalState *s)
-    : Object(ANARI_WORLD, s),
-      m_zeroSurfaceData(this),
-      m_zeroVolumeData(this),
-      m_zeroLightData(this),
-      m_instanceData(this)
+World::World(WebGPUDeviceGlobalState* s)
+  : Object(ANARI_WORLD, s)
+  , m_zeroSurfaceData(this)
+  , m_zeroVolumeData(this)
+  , m_zeroLightData(this)
+  , m_instanceData(this)
 {
   m_zeroGroup = new Group(s);
   m_zeroInstance = new Instance(s);
@@ -22,23 +23,21 @@ World::World(WebGPUDeviceGlobalState *s)
 
 World::~World() = default;
 
-bool World::getProperty(const std::string_view &name,
-    ANARIDataType type,
-    void *ptr,
-    uint64_t size,
-    uint32_t flags)
+bool World::getProperty(
+  const std::string_view& name, ANARIDataType type, void* ptr, uint64_t size, uint32_t flags)
 {
-  if (name == "bounds" && type == ANARI_FLOAT32_BOX3) {
+  if (name == "bounds" && type == ANARI_FLOAT32_BOX3)
+  {
     box3 b;
-    for (auto *inst : m_instances) {
+    for (auto* inst : m_instances)
+    {
       const box3 gb = inst->group() ? inst->group()->bounds() : box3();
       if (gb.lower.x > gb.upper.x)
         continue;
-      for (int c = 0; c < 8; c++) {
-        const float4 corner((c & 1) ? gb.upper.x : gb.lower.x,
-            (c & 2) ? gb.upper.y : gb.lower.y,
-            (c & 4) ? gb.upper.z : gb.lower.z,
-            1.f);
+      for (int c = 0; c < 8; c++)
+      {
+        const float4 corner((c & 1) ? gb.upper.x : gb.lower.x, (c & 2) ? gb.upper.y : gb.lower.y,
+          (c & 4) ? gb.upper.z : gb.lower.z, 1.f);
         b.extend(float3(linalg::mul(inst->xfm(), corner).xyz()));
       }
     }
@@ -60,8 +59,7 @@ void World::commitParameters()
 
 void World::finalize()
 {
-  const bool addZeroInstance =
-      m_zeroSurfaceData || m_zeroVolumeData || m_zeroLightData;
+  const bool addZeroInstance = m_zeroSurfaceData || m_zeroVolumeData || m_zeroLightData;
 
   if (m_zeroSurfaceData)
     m_zeroGroup->setParamDirect("surface", getParamDirect("surface"));
@@ -87,24 +85,25 @@ void World::finalize()
 
   m_instances.clear();
 
-  if (m_instanceData) {
-    std::for_each(m_instanceData->handlesBegin(),
-        m_instanceData->handlesEnd(),
-        [&](auto *o) {
-          if (o && o->isValid())
-            m_instances.push_back((Instance *)o);
-        });
+  if (m_instanceData)
+  {
+    std::for_each(m_instanceData->handlesBegin(), m_instanceData->handlesEnd(),
+      [&](auto* o)
+      {
+        if (o && o->isValid())
+          m_instances.push_back((Instance*)o);
+      });
   }
 
   if (addZeroInstance)
     m_instances.push_back(m_zeroInstance.ptr);
 }
 
-const std::vector<Instance *> &World::instances() const
+const std::vector<Instance*>& World::instances() const
 {
   return m_instances;
 }
 
 } // namespace anari_webgpu
 
-WEBGPU_ANARI_TYPEFOR_DEFINITION(anari_webgpu::World *);
+WEBGPU_ANARI_TYPEFOR_DEFINITION(anari_webgpu::World*);

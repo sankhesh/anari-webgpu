@@ -11,10 +11,11 @@
 static bool g_errorOccurred = false;
 static char g_lastError[512] = {};
 
-static void statusFunc(const void *, ANARIDevice, ANARIObject,
-    ANARIDataType, ANARIStatusSeverity severity,
-    ANARIStatusCode, const char *message) {
-  if (severity <= ANARI_SEVERITY_ERROR) {
+static void statusFunc(const void*, ANARIDevice, ANARIObject, ANARIDataType,
+  ANARIStatusSeverity severity, ANARIStatusCode, const char* message)
+{
+  if (severity <= ANARI_SEVERITY_ERROR)
+  {
     g_errorOccurred = true;
     strncpy(g_lastError, message, sizeof(g_lastError) - 1);
   }
@@ -29,7 +30,8 @@ static ANARILibrary library()
   return g_library;
 }
 
-static ANARIDevice createTestDevice() {
+static ANARIDevice createTestDevice()
+{
   ANARILibrary lib = library();
   assert(lib && "Failed to load webgpu library");
   ANARIDevice dev = anariNewDevice(lib, "default");
@@ -38,7 +40,8 @@ static ANARIDevice createTestDevice() {
 }
 
 // Test: creating and releasing objects does not crash
-static void test_create_release() {
+static void test_create_release()
+{
   printf("  test_create_release...");
   ANARIDevice dev = createTestDevice();
 
@@ -66,7 +69,8 @@ static void test_create_release() {
   printf(" PASSED\n");
 }
 
-static void test_double_release() {
+static void test_double_release()
+{
   printf("  test_double_release...");
   ANARIDevice dev = createTestDevice();
 
@@ -80,7 +84,8 @@ static void test_double_release() {
 }
 
 // Test: committing with no parameters set should not crash
-static void test_empty_commit() {
+static void test_empty_commit()
+{
   printf("  test_empty_commit...");
   ANARIDevice dev = createTestDevice();
 
@@ -97,7 +102,8 @@ static void test_empty_commit() {
 }
 
 // Test: unknown object subtypes should return null or handle gracefully
-static void test_unknown_subtype() {
+static void test_unknown_subtype()
+{
   printf("  test_unknown_subtype...");
   ANARIDevice dev = createTestDevice();
 
@@ -113,7 +119,8 @@ static void test_unknown_subtype() {
   printf(" PASSED\n");
 }
 
-int main() {
+int main()
+{
   printf("=== Object Lifecycle Tests ===\n");
   test_create_release();
   test_double_release();

@@ -3,9 +3,13 @@
 
 #include "Surface.h"
 
-namespace anari_webgpu {
+namespace anari_webgpu
+{
 
-Surface::Surface(WebGPUDeviceGlobalState *s) : Object(ANARI_SURFACE, s) {}
+Surface::Surface(WebGPUDeviceGlobalState* s)
+  : Object(ANARI_SURFACE, s)
+{
+}
 
 void Surface::commitParameters()
 {
@@ -24,27 +28,26 @@ uint32_t Surface::id() const
   return m_id;
 }
 
-const Geometry *Surface::geometry() const
+const Geometry* Surface::geometry() const
 {
   return m_geometry.ptr;
 }
 
-const Material *Surface::material() const
+const Material* Surface::material() const
 {
   return m_material.ptr;
 }
 
 bool Surface::isValid() const
 {
-  return m_geometry && m_material && m_geometry->isValid()
-      && m_material->isValid();
+  return m_geometry && m_material && m_geometry->isValid() && m_material->isValid();
 }
 
-SurfaceBuffers &Surface::buffers() const
+SurfaceBuffers& Surface::buffers() const
 {
   return m_buffers;
 }
 
 } // namespace anari_webgpu
 
-WEBGPU_ANARI_TYPEFOR_DEFINITION(anari_webgpu::Surface *);
+WEBGPU_ANARI_TYPEFOR_DEFINITION(anari_webgpu::Surface*);

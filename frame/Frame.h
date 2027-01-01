@@ -4,13 +4,13 @@
 #pragma once
 
 #include "camera/Camera.h"
-#include "renderer/Renderer.h"
 #include "material/Material.h"
+#include "renderer/Renderer.h"
 #include "world/World.h"
 // helium
-#include "helium/BaseFrame.h"
 #include "SlangKitCompiler.h"
 #include "SlangKitParameters.h"
+#include "helium/BaseFrame.h"
 // webgpu
 #include <webgpu/webgpu.h>
 // std
@@ -20,32 +20,28 @@
 #include <string>
 #include <vector>
 
-namespace anari_webgpu {
+namespace anari_webgpu
+{
 
 struct Frame : public helium::BaseFrame
 {
-  Frame(WebGPUDeviceGlobalState *s);
+  Frame(WebGPUDeviceGlobalState* s);
   ~Frame();
 
   bool isValid() const override;
 
-  WebGPUDeviceGlobalState *deviceState() const;
+  WebGPUDeviceGlobalState* deviceState() const;
 
-  bool getProperty(const std::string_view &name,
-      ANARIDataType type,
-      void *ptr,
-      uint64_t size,
-      uint32_t flags) override;
+  bool getProperty(const std::string_view& name, ANARIDataType type, void* ptr, uint64_t size,
+    uint32_t flags) override;
 
   void commitParameters() override;
   void finalize() override;
 
   void renderFrame() override;
 
-  void *map(std::string_view channel,
-      uint32_t *width,
-      uint32_t *height,
-      ANARIDataType *pixelType) override;
+  void* map(
+    std::string_view channel, uint32_t* width, uint32_t* height, ANARIDataType* pixelType) override;
   void unmap(std::string_view channel) override;
   int frameReady(ANARIWaitMask m) override;
   void discard() override;
@@ -57,20 +53,20 @@ struct Frame : public helium::BaseFrame
   WGPUBuffer colorStorageBuffer() const { return m_colorStorageBuf; }
   WGPUBuffer depthStorageBuffer() const { return m_depthStorageBuf; }
 
- private:
+private:
   void initComputeResources();
   void initPipelines();
   void releaseFrameBuffers();
   void releasePipelines();
   void cleanupComputeResources();
-  WGPUShaderModule createBuiltinShader(WGPUDevice device, const char *name);
+  WGPUShaderModule createBuiltinShader(WGPUDevice device, const char* name);
 
   struct SlangPipelines
   {
-    bool valid{false};
-    WGPUShaderModule shader{nullptr};
-    WGPUComputePipeline color{nullptr};
-    WGPUComputePipeline depth{nullptr};
+    bool valid{ false };
+    WGPUShaderModule shader{ nullptr };
+    WGPUComputePipeline color{ nullptr };
+    WGPUComputePipeline depth{ nullptr };
     slangkit::BindingPlan plan;
     std::vector<WGPUBindGroupLayout> blockLayouts;
     std::vector<WGPUBindGroupLayout> emptyLayouts;
@@ -80,22 +76,17 @@ struct Frame : public helium::BaseFrame
     std::vector<std::pair<uint32_t, WGPUBindGroup>> groups;
     std::vector<WGPUBuffer> buffers;
   };
-  const SlangPipelines *slangPipelines(WGPUDevice device,
-      const char *shader,
-      WGPUBindGroupLayout group0,
-      const char *colorEntryPoint,
-      const char *depthEntryPoint,
-      const SlangOverride &slangOverride);
+  const SlangPipelines* slangPipelines(WGPUDevice device, const char* shader,
+    WGPUBindGroupLayout group0, const char* colorEntryPoint, const char* depthEntryPoint,
+    const SlangOverride& slangOverride);
   std::vector<uint8_t> packSlangParameters(
-      const slangkit::BindingPlan::Block &block, const SlangOverride &slangOverride);
-  SlangBindGroups makeSlangBindGroups(WGPUDevice device,
-      WGPUQueue queue,
-      const SlangPipelines *p,
-      const SlangOverride &slangOverride);
-  void reportOnce(ANARIStatusSeverity severity, const std::string &message);
-  WGPUBuffer uniformBuffer(const void *data, uint64_t size);
-  void writeSample(int x, int y, const PixelSample &s);
-  void writeChannels(int x, int y, const PixelSample &s);
+    const slangkit::BindingPlan::Block& block, const SlangOverride& slangOverride);
+  SlangBindGroups makeSlangBindGroups(WGPUDevice device, WGPUQueue queue, const SlangPipelines* p,
+    const SlangOverride& slangOverride);
+  void reportOnce(ANARIStatusSeverity severity, const std::string& message);
+  WGPUBuffer uniformBuffer(const void* data, uint64_t size);
+  void writeSample(int x, int y, const PixelSample& s);
+  void writeChannels(int x, int y, const PixelSample& s);
   void clearChannels();
   uint32_t auxMask() const;
   uint32_t outputIndex(int x, int y) const;
@@ -108,17 +99,17 @@ struct Frame : public helium::BaseFrame
 
   //// Data ////
 
-  bool m_valid{false};
-  int m_perPixelBytes{1};
-  uint2 m_size{0u, 0u};
+  bool m_valid{ false };
+  int m_perPixelBytes{ 1 };
+  uint2 m_size{ 0u, 0u };
 
-  anari::DataType m_colorType{ANARI_UNKNOWN};
-  anari::DataType m_depthType{ANARI_UNKNOWN};
-  anari::DataType m_primIdType{ANARI_UNKNOWN};
-  anari::DataType m_objIdType{ANARI_UNKNOWN};
-  anari::DataType m_instIdType{ANARI_UNKNOWN};
-  anari::DataType m_normalType{ANARI_UNKNOWN};
-  anari::DataType m_albedoType{ANARI_UNKNOWN};
+  anari::DataType m_colorType{ ANARI_UNKNOWN };
+  anari::DataType m_depthType{ ANARI_UNKNOWN };
+  anari::DataType m_primIdType{ ANARI_UNKNOWN };
+  anari::DataType m_objIdType{ ANARI_UNKNOWN };
+  anari::DataType m_instIdType{ ANARI_UNKNOWN };
+  anari::DataType m_normalType{ ANARI_UNKNOWN };
+  anari::DataType m_albedoType{ ANARI_UNKNOWN };
 
   std::vector<uint8_t> m_pixelBuffer;
   std::vector<float> m_depthBuffer;
@@ -133,54 +124,54 @@ struct Frame : public helium::BaseFrame
   helium::IntrusivePtr<Camera> m_camera;
   helium::IntrusivePtr<World> m_world;
 
-  float m_duration{0.f};
-  uint64_t m_uploadedBytes{0};
+  float m_duration{ 0.f };
+  uint64_t m_uploadedBytes{ 0 };
   helium::tasking::Future m_future;
 
   slangkit::Compiler m_slangCompiler;
 
-  WGPUBuffer m_colorStorageBuf{nullptr};
-  WGPUBuffer m_depthStorageBuf{nullptr};
-  WGPUBuffer m_auxStorageBuf{nullptr};
-  WGPUBuffer m_readbackBuffer{nullptr};
+  WGPUBuffer m_colorStorageBuf{ nullptr };
+  WGPUBuffer m_depthStorageBuf{ nullptr };
+  WGPUBuffer m_auxStorageBuf{ nullptr };
+  WGPUBuffer m_readbackBuffer{ nullptr };
   CachedBuffer m_defaultBuf;
   CachedBuffer m_surfaceDepthBuf;
 
   struct UniformPool
   {
     std::vector<WGPUBuffer> buffers;
-    size_t used{0};
+    size_t used{ 0 };
   };
   std::map<uint64_t, UniformPool> m_uniformPools;
 
   // Clear pass
-  WGPUComputePipeline m_clearPipeline{nullptr};
-  WGPUShaderModule m_clearShader{nullptr};
-  WGPUBindGroupLayout m_clearBGL{nullptr};
+  WGPUComputePipeline m_clearPipeline{ nullptr };
+  WGPUShaderModule m_clearShader{ nullptr };
+  WGPUBindGroupLayout m_clearBGL{ nullptr };
 
-  WGPUComputePipeline m_rasterPipeline{nullptr};
-  WGPUComputePipeline m_rasterDepthPipeline{nullptr};
-  WGPUShaderModule m_rasterShader{nullptr};
-  WGPUBindGroupLayout m_rasterBGL{nullptr};
+  WGPUComputePipeline m_rasterPipeline{ nullptr };
+  WGPUComputePipeline m_rasterDepthPipeline{ nullptr };
+  WGPUShaderModule m_rasterShader{ nullptr };
+  WGPUBindGroupLayout m_rasterBGL{ nullptr };
 
-  WGPUComputePipeline m_pbrPipeline{nullptr};
-  WGPUComputePipeline m_pbrDepthPipeline{nullptr};
-  WGPUShaderModule m_pbrShader{nullptr};
-  WGPUBindGroupLayout m_pbrBGL{nullptr};
+  WGPUComputePipeline m_pbrPipeline{ nullptr };
+  WGPUComputePipeline m_pbrDepthPipeline{ nullptr };
+  WGPUShaderModule m_pbrShader{ nullptr };
+  WGPUBindGroupLayout m_pbrBGL{ nullptr };
 
-  WGPUComputePipeline m_volumePipeline{nullptr};
-  WGPUComputePipeline m_volumeClassifyPipeline{nullptr};
-  WGPUShaderModule m_volumeShader{nullptr};
-  WGPUBindGroupLayout m_volumeBGL{nullptr};
-  WGPUBindGroupLayout m_volumeClassifyBGL{nullptr};
+  WGPUComputePipeline m_volumePipeline{ nullptr };
+  WGPUComputePipeline m_volumeClassifyPipeline{ nullptr };
+  WGPUShaderModule m_volumeShader{ nullptr };
+  WGPUBindGroupLayout m_volumeBGL{ nullptr };
+  WGPUBindGroupLayout m_volumeClassifyBGL{ nullptr };
 
   std::map<std::string, SlangPipelines> m_slangPipelines;
   std::set<std::string> m_reportedMessages;
 
-  bool m_gpuResourcesInitialized{false};
-  bool m_pipelinesReady{false};
+  bool m_gpuResourcesInitialized{ false };
+  bool m_pipelinesReady{ false };
 };
 
 } // namespace anari_webgpu
 
-WEBGPU_ANARI_TYPEFOR_SPECIALIZATION(anari_webgpu::Frame *, ANARI_FRAME);
+WEBGPU_ANARI_TYPEFOR_SPECIALIZATION(anari_webgpu::Frame*, ANARI_FRAME);

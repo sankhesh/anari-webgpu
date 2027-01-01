@@ -10,7 +10,8 @@
 #include <string>
 #include <vector>
 
-namespace anari_webgpu {
+namespace anari_webgpu
+{
 
 struct GeometryBuffers
 {
@@ -18,47 +19,45 @@ struct GeometryBuffers
   CachedBuffer normals;
   CachedBuffer indices;
   CacheKey key;
-  uint32_t count{0};
+  uint32_t count{ 0 };
 };
 
 struct Geometry : public Object
 {
-  Geometry(WebGPUDeviceGlobalState *s);
+  Geometry(WebGPUDeviceGlobalState* s);
   ~Geometry() override = default;
-  static Geometry *createInstance(
-      std::string_view subtype, WebGPUDeviceGlobalState *s);
+  static Geometry* createInstance(std::string_view subtype, WebGPUDeviceGlobalState* s);
 
   uint32_t primitiveId(uint32_t primitive) const;
-  GeometryBuffers &buffers() const;
+  GeometryBuffers& buffers() const;
 
- protected:
+protected:
   helium::IntrusivePtr<Array1D> m_primitive_id;
 
- private:
+private:
   mutable GeometryBuffers m_buffers;
 };
 
 struct TriangleGeometry : public Geometry
 {
-  TriangleGeometry(WebGPUDeviceGlobalState *s, uint32_t corners = 3);
+  TriangleGeometry(WebGPUDeviceGlobalState* s, uint32_t corners = 3);
   void commitParameters() override;
   bool isValid() const override;
 
-  const float *vertexPositions() const;
+  const float* vertexPositions() const;
   uint32_t numVertices() const;
-  std::vector<float4> attribute(
-      const std::string &name, bool &perPrimitive) const;
-  const float *vertexNormals() const;
+  std::vector<float4> attribute(const std::string& name, bool& perPrimitive) const;
+  const float* vertexNormals() const;
   std::vector<uint32_t> triangleIndices() const;
   uint32_t numPrimitives() const;
   uint32_t numTriangles() const;
   uint32_t primitiveOf(uint32_t triangle) const;
   bool quads() const;
   CacheKey shapeKey() const;
-  CacheKey attributeKey(const std::string &name) const;
+  CacheKey attributeKey(const std::string& name) const;
 
- private:
-  uint32_t m_corners{3};
+private:
+  uint32_t m_corners{ 3 };
   helium::IntrusivePtr<Array1D> m_vertex_position;
   helium::IntrusivePtr<Array1D> m_vertex_normal;
   helium::IntrusivePtr<Array1D> m_vertex_attributes[5];
@@ -68,7 +67,7 @@ struct TriangleGeometry : public Geometry
 
 struct QuadGeometry : public TriangleGeometry
 {
-  QuadGeometry(WebGPUDeviceGlobalState *s);
+  QuadGeometry(WebGPUDeviceGlobalState* s);
 };
 
 enum GeometryShape : uint32_t
@@ -82,15 +81,15 @@ enum GeometryShape : uint32_t
 
 struct RoundPrimitive
 {
-  float3 p0{0.f, 0.f, 0.f};
-  float r0{0.f};
-  float3 p1{0.f, 0.f, 0.f};
-  float r1{0.f};
+  float3 p0{ 0.f, 0.f, 0.f };
+  float r0{ 0.f };
+  float3 p1{ 0.f, 0.f, 0.f };
+  float r1{ 0.f };
 };
 
 struct RoundGeometry : public Geometry
 {
-  RoundGeometry(WebGPUDeviceGlobalState *s, GeometryShape shape);
+  RoundGeometry(WebGPUDeviceGlobalState* s, GeometryShape shape);
   void commitParameters() override;
   bool isValid() const override;
 
@@ -98,11 +97,11 @@ struct RoundGeometry : public Geometry
   std::vector<RoundPrimitive> primitives() const;
   std::vector<uint32_t> caps() const;
   uint32_t numPrimitives() const;
-  std::vector<float4> attribute(const std::string &name) const;
+  std::vector<float4> attribute(const std::string& name) const;
   CacheKey shapeKey() const;
-  CacheKey attributeKey(const std::string &name) const;
+  CacheKey attributeKey(const std::string& name) const;
 
- private:
+private:
   uint32_t numVertices() const;
   std::vector<uint32_t> indices() const;
   std::vector<uint2> endpoints() const;
@@ -116,10 +115,10 @@ struct RoundGeometry : public Geometry
   helium::IntrusivePtr<Array1D> m_index;
   helium::IntrusivePtr<Array1D> m_vertex_attributes[5];
   helium::IntrusivePtr<Array1D> m_primitive_attributes[5];
-  float m_radius{1.f};
+  float m_radius{ 1.f };
   std::string m_caps;
 };
 
 } // namespace anari_webgpu
 
-WEBGPU_ANARI_TYPEFOR_SPECIALIZATION(anari_webgpu::Geometry *, ANARI_GEOMETRY);
+WEBGPU_ANARI_TYPEFOR_SPECIALIZATION(anari_webgpu::Geometry*, ANARI_GEOMETRY);

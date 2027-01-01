@@ -9,14 +9,14 @@
 
 #include <vector>
 
-namespace anari_webgpu {
+namespace anari_webgpu
+{
 
 struct SpatialField : public Object
 {
-  SpatialField(WebGPUDeviceGlobalState *d);
+  SpatialField(WebGPUDeviceGlobalState* d);
   virtual ~SpatialField() = default;
-  static SpatialField *createInstance(
-      std::string_view subtype, WebGPUDeviceGlobalState *d);
+  static SpatialField* createInstance(std::string_view subtype, WebGPUDeviceGlobalState* d);
 };
 
 struct FieldBuffers
@@ -30,7 +30,7 @@ struct StructuredRegularField : public SpatialField
 {
   static constexpr uint32_t kCellSize = 8;
 
-  StructuredRegularField(WebGPUDeviceGlobalState *s);
+  StructuredRegularField(WebGPUDeviceGlobalState* s);
   void commitParameters() override;
   void finalize() override;
   bool isValid() const override;
@@ -45,26 +45,25 @@ struct StructuredRegularField : public SpatialField
   bool nearestFilter() const;
   float stepSize() const;
 
-  const std::vector<float> &values() const;
+  const std::vector<float>& values() const;
   uint3 cellDims() const;
-  const std::vector<float2> &cellRanges() const;
-  FieldBuffers &buffers() const;
+  const std::vector<float2>& cellRanges() const;
+  FieldBuffers& buffers() const;
 
- private:
+private:
   float valueAt(uint32_t x, uint32_t y, uint32_t z) const;
 
   helium::ChangeObserverPtr<Array3D> m_data;
-  float3 m_origin{0.f, 0.f, 0.f};
-  float3 m_spacing{1.f, 1.f, 1.f};
-  uint3 m_dims{0u, 0u, 0u};
-  bool m_nearest{false};
+  float3 m_origin{ 0.f, 0.f, 0.f };
+  float3 m_spacing{ 1.f, 1.f, 1.f };
+  uint3 m_dims{ 0u, 0u, 0u };
+  bool m_nearest{ false };
   std::vector<float> m_values;
-  uint3 m_cellDims{0u, 0u, 0u};
+  uint3 m_cellDims{ 0u, 0u, 0u };
   std::vector<float2> m_cellRanges;
   mutable FieldBuffers m_buffers;
 };
 
 } // namespace anari_webgpu
 
-WEBGPU_ANARI_TYPEFOR_SPECIALIZATION(
-    anari_webgpu::SpatialField *, ANARI_SPATIAL_FIELD);
+WEBGPU_ANARI_TYPEFOR_SPECIALIZATION(anari_webgpu::SpatialField*, ANARI_SPATIAL_FIELD);

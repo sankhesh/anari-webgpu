@@ -77,7 +77,7 @@ namespace anari_webgpu
 
 // Data Arrays ////////////////////////////////////////////////////////////////
 
-void *WebGPUDevice::mapArray(ANARIArray a)
+void* WebGPUDevice::mapArray(ANARIArray a)
 {
   deviceState()->renderingSemaphore.arrayMapAcquire();
   return helium::BaseDevice::mapArray(a);
@@ -332,7 +332,7 @@ void WebGPUDevice::initWebGPU()
   }
 
 #if defined(__EMSCRIPTEN__)
-  if (!EM_ASM_INT({ return typeof navigator !== 'undefined' && !!navigator.gpu; }))
+  if (!EM_ASM_INT({ return typeof navigator != = 'undefined' && !!navigator.gpu; }))
   {
     reportMessage(ANARI_SEVERITY_WARNING,
       "WebGPU is not available in this browser. "
@@ -487,8 +487,8 @@ int WebGPUDevice::deviceGetProperty(
   else if (prop == "version" && type == ANARI_INT32)
   {
     helium::writeToVoidP(mem,
-        int(ANARI_WEBGPU_VERSION_MAJOR * 1000 + ANARI_WEBGPU_VERSION_MINOR * 100
-            + ANARI_WEBGPU_VERSION_PATCH));
+      int(ANARI_WEBGPU_VERSION_MAJOR * 1000 + ANARI_WEBGPU_VERSION_MINOR * 100 +
+        ANARI_WEBGPU_VERSION_PATCH));
     return 1;
   }
   else if (prop == "version.major" && type == ANARI_INT32)
@@ -514,9 +514,8 @@ int WebGPUDevice::deviceGetProperty(
   else if (prop == "version.name" && type == ANARI_STRING)
   {
     std::memset(mem, 0, size);
-    std::memcpy(mem,
-        ANARI_WEBGPU_VERSION_STRING,
-        std::min(uint64_t(sizeof(ANARI_WEBGPU_VERSION_STRING) - 1), size - 1));
+    std::memcpy(mem, ANARI_WEBGPU_VERSION_STRING,
+      std::min(uint64_t(sizeof(ANARI_WEBGPU_VERSION_STRING) - 1), size - 1));
     return 1;
   }
   else if (prop == "geometryMaxIndex" && type == ANARI_UINT64)

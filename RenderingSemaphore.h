@@ -6,7 +6,8 @@
 #include <condition_variable>
 #include <mutex>
 
-namespace anari_webgpu {
+namespace anari_webgpu
+{
 
 struct RenderingSemaphore
 {
@@ -38,12 +39,12 @@ struct RenderingSemaphore
     m_frameDone.notify_all();
   }
 
- private:
+private:
   std::mutex m_mutex;
   std::condition_variable m_arraysUnmapped;
   std::condition_variable m_frameDone;
-  unsigned long m_arraysMapped{0};
-  bool m_frameInFlight{false};
+  unsigned long m_arraysMapped{ 0 };
+  bool m_frameInFlight{ false };
 };
 
 } // namespace anari_webgpu

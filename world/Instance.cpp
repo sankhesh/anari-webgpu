@@ -3,9 +3,13 @@
 
 #include "Instance.h"
 
-namespace anari_webgpu {
+namespace anari_webgpu
+{
 
-Instance::Instance(WebGPUDeviceGlobalState *s) : Object(ANARI_INSTANCE, s) {}
+Instance::Instance(WebGPUDeviceGlobalState* s)
+  : Object(ANARI_INSTANCE, s)
+{
+}
 
 void Instance::commitParameters()
 {
@@ -22,12 +26,12 @@ uint32_t Instance::id() const
   return m_id;
 }
 
-const mat4 &Instance::xfm() const
+const mat4& Instance::xfm() const
 {
   return m_xfm;
 }
 
-const mat3 &Instance::xfmInvRot() const
+const mat3& Instance::xfmInvRot() const
 {
   return m_xfmInvRot;
 }
@@ -37,12 +41,12 @@ bool Instance::xfmIsIdentity() const
   return xfm() == mat4(linalg::identity);
 }
 
-const Group *Instance::group() const
+const Group* Instance::group() const
 {
   return m_group.ptr;
 }
 
-Group *Instance::group()
+Group* Instance::group()
 {
   return m_group.ptr;
 }
@@ -54,4 +58,4 @@ bool Instance::isValid() const
 
 } // namespace anari_webgpu
 
-WEBGPU_ANARI_TYPEFOR_DEFINITION(anari_webgpu::Instance *);
+WEBGPU_ANARI_TYPEFOR_DEFINITION(anari_webgpu::Instance*);

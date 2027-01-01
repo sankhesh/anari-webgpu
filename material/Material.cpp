@@ -5,18 +5,21 @@
 #include <algorithm>
 #include <cmath>
 
-namespace anari_webgpu {
+namespace anari_webgpu
+{
 
-Material::Material(WebGPUDeviceGlobalState *s) : Object(ANARI_MATERIAL, s) {}
+Material::Material(WebGPUDeviceGlobalState* s)
+  : Object(ANARI_MATERIAL, s)
+{
+}
 
-Material *Material::createInstance(
-    std::string_view subtype, WebGPUDeviceGlobalState *s)
+Material* Material::createInstance(std::string_view subtype, WebGPUDeviceGlobalState* s)
 {
   if (subtype == "matte")
     return new MatteMaterial(s);
   if (subtype == "physicallyBased")
     return new PhysicallyBasedMaterial(s);
-  return (Material *)new UnknownObject(ANARI_MATERIAL, s);
+  return (Material*)new UnknownObject(ANARI_MATERIAL, s);
 }
 
 void Material::commitSlangParameters()
@@ -30,18 +33,18 @@ void Material::commitSlangParameters()
   m_slangOverride.hooksType = getParamString("slang.hooks", "");
   m_slangOverride.parameters.clear();
   const std::string prefix = "slang.";
-  for (auto it = params_begin(); it != params_end(); ++it) {
-    const std::string &name = it->first;
-    if (name.compare(0, prefix.size(), prefix) != 0 || name == "slang.source"
-        || name == "slang.material" || name == "slang.lighting"
-        || name == "slang.normal" || name == "slang.output"
-        || name == "slang.vertex" || name == "slang.hooks")
+  for (auto it = params_begin(); it != params_end(); ++it)
+  {
+    const std::string& name = it->first;
+    if (name.compare(0, prefix.size(), prefix) != 0 || name == "slang.source" ||
+      name == "slang.material" || name == "slang.lighting" || name == "slang.normal" ||
+      name == "slang.output" || name == "slang.vertex" || name == "slang.hooks")
       continue;
     m_slangOverride.parameters.emplace_back(name.substr(prefix.size()), it->second);
   }
 }
 
-float4 Material::commitColor(const char *name, float4 defaultColor)
+float4 Material::commitColor(const char* name, float4 defaultColor)
 {
   m_colorSampler = getParamObject<Sampler>(name);
   if (m_colorSampler && !m_colorSampler->isValid())
@@ -64,7 +67,10 @@ float4 Material::commitColor(const char *name, float4 defaultColor)
 
 // MatteMaterial //////////////////////////////////////////////////////////////
 
-MatteMaterial::MatteMaterial(WebGPUDeviceGlobalState *s) : Material(s) {}
+MatteMaterial::MatteMaterial(WebGPUDeviceGlobalState* s)
+  : Material(s)
+{
+}
 
 void MatteMaterial::commitParameters()
 {
@@ -99,13 +105,14 @@ float MatteMaterial::evalOpacity(float2 uv, float colorAlpha) const
   if (m_colorSampler)
     op *= colorAlpha;
 
-  switch (m_alphaMode) {
-  case AlphaMode::OPAQUE:
-    return 1.f;
-  case AlphaMode::BLEND:
-    return std::max(0.f, std::min(1.f, op));
-  case AlphaMode::MASK:
-    return op >= m_alphaCutoff ? 1.f : 0.f;
+  switch (m_alphaMode)
+  {
+    case AlphaMode::OPAQUE:
+      return 1.f;
+    case AlphaMode::BLEND:
+      return std::max(0.f, std::min(1.f, op));
+    case AlphaMode::MASK:
+      return op >= m_alphaCutoff ? 1.f : 0.f;
   }
   return 1.f;
 }
@@ -120,9 +127,10 @@ AlphaMode MatteMaterial::alphaMode() const
   return m_alphaMode;
 }
 
-PhysicallyBasedMaterial::PhysicallyBasedMaterial(WebGPUDeviceGlobalState *s)
-    : Material(s)
-{}
+PhysicallyBasedMaterial::PhysicallyBasedMaterial(WebGPUDeviceGlobalState* s)
+  : Material(s)
+{
+}
 
 void PhysicallyBasedMaterial::commitParameters()
 {
@@ -200,7 +208,8 @@ float PhysicallyBasedMaterial::alphaCutoff() const
 
 float2 PhysicallyBasedMaterial::evalMetallicRoughness(float2 uv) const
 {
-  if (m_metallicRoughnessSampler && m_metallicRoughnessSampler->isValid()) {
+  if (m_metallicRoughnessSampler && m_metallicRoughnessSampler->isValid())
+  {
     float4 s = m_metallicRoughnessSampler->eval(uv);
     return float2(s.z, s.y);
   }
@@ -209,7 +218,8 @@ float2 PhysicallyBasedMaterial::evalMetallicRoughness(float2 uv) const
 
 float3 PhysicallyBasedMaterial::evalEmissive(float2 uv) const
 {
-  if (m_emissiveSampler && m_emissiveSampler->isValid()) {
+  if (m_emissiveSampler && m_emissiveSampler->isValid())
+  {
     float4 s = m_emissiveSampler->eval(uv);
     return float3(s.x, s.y, s.z) * m_emissiveStrength;
   }
@@ -220,17 +230,18 @@ float PhysicallyBasedMaterial::evalOpacity(float2 uv, float baseAlpha) const
 {
   float op = m_opacity * baseAlpha;
 
-  switch (m_alphaMode) {
-  case AlphaMode::OPAQUE:
-    return 1.f;
-  case AlphaMode::BLEND:
-    return std::max(0.f, std::min(1.f, op));
-  case AlphaMode::MASK:
-    return op >= m_alphaCutoff ? 1.f : 0.f;
+  switch (m_alphaMode)
+  {
+    case AlphaMode::OPAQUE:
+      return 1.f;
+    case AlphaMode::BLEND:
+      return std::max(0.f, std::min(1.f, op));
+    case AlphaMode::MASK:
+      return op >= m_alphaCutoff ? 1.f : 0.f;
   }
   return 1.f;
 }
 
 } // namespace anari_webgpu
 
-WEBGPU_ANARI_TYPEFOR_DEFINITION(anari_webgpu::Material *);
+WEBGPU_ANARI_TYPEFOR_DEFINITION(anari_webgpu::Material*);
