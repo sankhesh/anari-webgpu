@@ -40,6 +40,7 @@ set(TEST_SOURCES
   test_frame_channels.cpp
   test_frame_features.cpp
   test_translucency.cpp
+  test_area_lights.cpp
 )
 
 foreach(test_src ${TEST_SOURCES})

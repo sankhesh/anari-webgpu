@@ -154,8 +154,9 @@ public float4 sampleImage<T : ITexels>(T texels, ImageParams p, float4 attribute
     return mul(p.outTransform, v) + p.outOffset;
 }
 
-public static const uint kMaxLights = 32u;
+public static const uint kMaxLights = 64u;
 
+// Type 0 is directional, 1 a point, 2 a spot and 3 a small emitting area that faces 'direction'.
 public struct SceneLight
 {
     public float3 position;
@@ -164,11 +165,34 @@ public struct SceneLight
     public float  coneAngle;
     public float3 emission;
     public float  coneSoftAngle;
+    public float  softening;
+    public uint   sides;
+    public float2 pad;
+};
+
+// Diffuse light from an environment, as spherical harmonics in the environment's frame.
+public struct Environment
+{
+    public float4   coefficients[9];
+    public float4x4 toLocal;
+
+    public float3 radiance(float3 normal)
+    {
+        float3 n = normalize(mul(toLocal, float4(normal, 0.f)).xyz);
+        float3 r = coefficients[0].rgb + coefficients[1].rgb * n.y + coefficients[2].rgb * n.z
+                 + coefficients[3].rgb * n.x + coefficients[4].rgb * (n.x * n.y)
+                 + coefficients[5].rgb * (n.y * n.z)
+                 + coefficients[6].rgb * (3.f * n.z * n.z - 1.f)
+                 + coefficients[7].rgb * (n.x * n.z)
+                 + coefficients[8].rgb * (n.x * n.x - n.y * n.y);
+        return max(r, float3(0.f));
+    }
 };
 
 public struct SceneLights
 {
-    public SceneLight lights[kMaxLights];
+    public SceneLight  lights[kMaxLights];
+    public Environment environment;
 };
 
 public float3 lightIrradiance(SceneLight l, float3 position, out float3 L)
@@ -180,14 +204,17 @@ public float3 lightIrradiance(SceneLight l, float3 position, out float3 L)
     float3 toLight = l.position - position;
     float  d2      = max(dot(toLight, toLight), 1e-8f);
     L = toLight * rsqrt(d2);
-    float weight = 1.f;
-    if (l.type == 2u) {
-        float theta = acos(clamp(dot(-L, l.direction), -1.f, 1.f));
-        weight = l.coneAngle > l.coneSoftAngle
-            ? 1.f - smoothstep(l.coneSoftAngle, l.coneAngle, theta)
-            : (theta <= l.coneAngle ? 1.f : 0.f);
-    }
-    return l.emission * (weight / d2);
+    if (l.type == 1u)
+        return l.emission / d2;
+    float c      = clamp(dot(-L, l.direction), -1.f, 1.f);
+    float theta  = acos(c);
+    float weight = l.coneAngle > l.coneSoftAngle
+        ? 1.f - smoothstep(l.coneSoftAngle, l.coneAngle, theta)
+        : (theta <= l.coneAngle ? 1.f : 0.f);
+    if (l.type == 2u)
+        return l.emission * (weight / d2);
+    float facing = max(l.sides == 2u ? abs(c) : c, 0.f);
+    return l.emission * (weight * facing / (d2 + l.softening));
 }
 
 public static const uint kAuxIds    = 1u;

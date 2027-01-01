@@ -1085,8 +1085,60 @@ void Frame::resolveColor(uint32_t sample)
   }
 }
 
+static bool visibleEnvironment(const World& world, const HDRILight*& hdri, mat4& worldToHdri)
+{
+  for (auto* inst : world.instances())
+  {
+    if (!inst || !inst->group())
+      continue;
+    for (auto* object : inst->group()->lights())
+    {
+      hdri = dynamic_cast<const HDRILight*>(static_cast<const helium::BaseObject*>(object));
+      if (!hdri || !hdri->isValid())
+        continue;
+      worldToHdri = linalg::mul(hdri->worldToLocal(), linalg::inverse(inst->xfm()));
+      return hdri->visible();
+    }
+  }
+  return false;
+}
+
 const std::vector<float4>* Frame::backgroundPixels()
 {
+  const HDRILight* hdri = nullptr;
+  mat4 worldToHdri;
+  if (m_world && visibleEnvironment(*m_world, hdri, worldToHdri))
+  {
+    const auto& commits = deviceState()->commitBuffer;
+    CacheKey key;
+    key.add(std::max(commits.lastObjectCommit(), commits.lastObjectFinalization()));
+    key.add(hdri->key());
+    if (key != m_backgroundKey || m_background.size() != m_color.size())
+    {
+      m_backgroundKey = key;
+      m_background.resize(m_color.size());
+      const View v = currentView();
+      const mat4 clipToHdri =
+        linalg::mul(worldToHdri, linalg::inverse(linalg::mul(v.projection, v.view)));
+      auto along = [&](float2 ndc, float depth)
+      {
+        const float4 p = linalg::mul(clipToHdri, float4(ndc, depth, 1.f));
+        return p.xyz() / p.w;
+      };
+      for (uint32_t y = 0; y < m_size.y; y++)
+      {
+        for (uint32_t x = 0; x < m_size.x; x++)
+        {
+          const float2 ndc((float(x) + 0.5f) / float(m_size.x) * 2.f - 1.f,
+            1.f - (float(y) + 0.5f) / float(m_size.y) * 2.f);
+          const float3 d = linalg::normalize(along(ndc, 1.f) - along(ndc, 0.f));
+          m_background[size_t(y) * m_size.x + x] = float4(hdri->radianceAlong(d), 1.f);
+        }
+      }
+      m_backgroundBuf.release();
+    }
+    return &m_background;
+  }
   if (!m_renderer || !m_renderer->backgroundImage())
     return nullptr;
   const CacheKey key = m_renderer->backgroundKey();
@@ -1127,12 +1179,23 @@ static bool blends(const World& world)
 }
 
 static constexpr uint32_t kBlendedLayers = 8;
-static constexpr size_t kMaxLights = 32;
-static_assert(sizeof(LightRecord) == 48, "LightRecord must match SceneLight");
+static constexpr size_t kMaxLights = 64;
+static_assert(sizeof(LightRecord) == 64, "LightRecord must match SceneLight");
+static_assert(sizeof(Environment) == 208, "Environment must match the shader's");
 
-static std::vector<LightRecord> sceneLights(const World& world, const mat4& view)
+struct SceneLighting
 {
   std::vector<LightRecord> lights;
+  Environment environment;
+  const HDRILight* hdri{ nullptr };
+  mat4 worldToHdri{ linalg::identity };
+};
+
+// The lights in view space. The first valid hdri light is the environment.
+static SceneLighting sceneLights(const World& world, const mat4& view)
+{
+  SceneLighting scene;
+  bool any = false;
   for (auto* inst : world.instances())
   {
     if (!inst || !inst->group())
@@ -1141,19 +1204,36 @@ static std::vector<LightRecord> sceneLights(const World& world, const mat4& view
     for (auto* object : inst->group()->lights())
     {
       auto* light = dynamic_cast<const Light*>(static_cast<const helium::BaseObject*>(object));
-      LightRecord r;
-      if (light && light->isValid() && light->record(r))
-        lights.push_back(transformLight(r, xfm));
+      if (!light || !light->isValid())
+        continue;
+      if (auto* hdri = dynamic_cast<const HDRILight*>(light))
+      {
+        any = true;
+        if (scene.hdri)
+          continue;
+        scene.hdri = hdri;
+        scene.worldToHdri = linalg::mul(hdri->worldToLocal(), linalg::inverse(inst->xfm()));
+        scene.environment.toLocal = linalg::mul(hdri->worldToLocal(), linalg::inverse(xfm));
+        const auto& coefficients = hdri->coefficients();
+        std::copy(coefficients.begin(), coefficients.end(), scene.environment.coefficients);
+        continue;
+      }
+      const size_t first = scene.lights.size();
+      light->records(scene.lights);
+      for (size_t i = first; i < scene.lights.size(); i++)
+        scene.lights[i] = transformLight(scene.lights[i], xfm);
     }
   }
-  if (lights.empty())
+  // The shading treats a surface without lights as unlit, so an environment alone comes with a
+  // light that emits nothing.
+  if (scene.lights.empty())
   {
     LightRecord r;
     r.direction = linalg::normalize(float3(0.f, -1.f, -1.f));
-    r.emission = float3(float(M_PI));
-    lights.push_back(transformLight(r, view));
+    r.emission = float3(any ? 0.f : float(M_PI));
+    scene.lights.push_back(transformLight(r, view));
   }
-  return lights;
+  return scene;
 }
 
 // ---------------------------------------------------------------------------
@@ -1287,13 +1367,21 @@ void Frame::render()
         const uint32_t parallel = m_view.orthographic ? 1 : 0;
 
         float ambientRad = m_renderer ? m_renderer->ambientRadiance() : 0.3f;
-        std::vector<LightRecord> lights = sceneLights(*m_world, view);
-        if (lights.size() > kMaxLights)
-          reportOnce(ANARI_SEVERITY_WARNING, "more than 32 lights; the rest are ignored");
-        const uint32_t numLights = uint32_t(std::min(lights.size(), kMaxLights));
-        lights.resize(kMaxLights);
-        const uint64_t lightSize = kMaxLights * sizeof(LightRecord);
-        WGPUBuffer lightBuf = uniformBuffer(lights.data(), lightSize);
+        const SceneLighting lighting = sceneLights(*m_world, view);
+        if (lighting.lights.size() > kMaxLights)
+          reportOnce(ANARI_SEVERITY_WARNING,
+            "more than 64 light samples; the rest are ignored. A quad or ring light takes 16.");
+        const uint32_t numLights = uint32_t(std::min(lighting.lights.size(), kMaxLights));
+        struct LightUniforms
+        {
+          LightRecord lights[kMaxLights];
+          Environment environment;
+        };
+        auto lightUniforms = std::make_unique<LightUniforms>();
+        std::copy_n(lighting.lights.begin(), numLights, lightUniforms->lights);
+        lightUniforms->environment = lighting.environment;
+        const uint64_t lightSize = sizeof(LightUniforms);
+        WGPUBuffer lightBuf = uniformBuffer(lightUniforms.get(), lightSize);
 
         struct Peel
         {
@@ -2134,7 +2222,8 @@ void Frame::softwareRasterize()
   const mat4 view = m_view.view;
   mat4 vp = linalg::mul(m_view.projection, view);
   const bool parallel = m_view.orthographic;
-  const std::vector<LightRecord> lights = sceneLights(*m_world, view);
+  const SceneLighting lighting = sceneLights(*m_world, view);
+  const std::vector<LightRecord>& lights = lighting.lights;
   float ambientRad = m_renderer ? m_renderer->ambientRadiance() : 0.3f;
   const mat4 viewToWorld = linalg::transpose(view);
 
@@ -2226,7 +2315,7 @@ void Frame::softwareRasterize()
           const float3 F0 = linalg::lerp(float3(0.04f), baseRGB, metallic);
           const float a2 = alpha * alpha;
 
-          float3 Lo = ambientRad * baseRGB;
+          float3 Lo = (float3(ambientRad) + lighting.environment.radiance(N)) * baseRGB;
           for (const LightRecord& light : lights)
           {
             float3 L;
@@ -2258,7 +2347,7 @@ void Frame::softwareRasterize()
         }
         float4 col4 = (matteMat ? matteMat->color() : float4(0.8f, 0.8f, 0.8f, 1.f)) * attr;
         albedo = col4.xyz();
-        float3 radiance(ambientRad);
+        float3 radiance = float3(ambientRad) + lighting.environment.radiance(N);
         for (const LightRecord& light : lights)
         {
           float3 L;

@@ -21,6 +21,11 @@ started are in the Git history.
   samples of successive renders until an object is committed.
 - `KHR_FRAME_COMPLETION_CALLBACK`: a frame calls `frameCompletionCallback`
   when a render finishes.
+- `KHR_LIGHT_QUAD` and `KHR_LIGHT_RING`: area lights, sampled at 16 points
+  each and without shadows. The device now takes 64 light samples, up from
+  32 lights.
+- `KHR_LIGHT_HDRI`: an environment that lights surfaces diffusely and shows
+  behind them.
 
 ### Changed
 

@@ -250,7 +250,10 @@ struct RasterSource : ISurfaceSource
         light.irradiance = lightIrradiance(sceneLights.lights[i], s.position, light.direction);
         return light;
     }
-    float3 ambientRadiance(SurfaceSample s) { return float3(params.ambientRadiance); }
+    float3 ambientRadiance(SurfaceSample s)
+    {
+        return float3(params.ambientRadiance) + sceneLights.environment.radiance(s.normal);
+    }
     override bool opacity(MaterialSample m, inout float4 color)
     {
         if (params.alphaMode == 2u) {

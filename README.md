@@ -42,7 +42,7 @@ Website, gallery and live renders: <https://sankhesh.github.io/anari-webgpu/>
 | Geometry       | `triangle`, `quad`, `sphere`, `cylinder`, `cone`, `curve` |
 | Material       | `matte`, `physicallyBased`                                |
 | Sampler        | `image1D`, `image2D`, `image3D`, `primitive`, `transform` |
-| Light          | `directional`, `point`, `spot`                            |
+| Light          | `directional`, `point`, `spot`, `quad`, `ring`, `hdri`    |
 | Spatial field  | `structuredRegular`                                       |
 | Volume         | `transferFunction1D`                                      |
 | Renderer       | `default`                                                 |
@@ -268,7 +268,14 @@ The GPU path renders with compute passes:
   cone or curve segment across its screen bounds, so round geometry has exact
   silhouettes, depth and normals.
 - Uniform buffers carry the transforms, the material and ambient radiance, and
-  up to 32 directional, point and spot lights in view space.
+  up to 64 light samples in view space. A directional, point or spot light is
+  one sample. A quad light emits from a 4 by 4 grid of points and a ring light
+  from 16 points on the ring, so each takes 16 samples, and each point dims
+  with the cosine of the angle to the light's normal. No light casts shadows.
+- An `hdri` light adds the diffuse light of its environment, which is kept as
+  nine spherical harmonics coefficients, to the ambient term. It has no
+  specular reflection. Pixels that no surface covers show the environment,
+  unless the light's `visible` parameter is false. One `hdri` light is used.
 - Surfaces whose material has `alphaMode` `blend` are drawn after the opaque
   ones by depth peeling: a layer is one depth pass and one color pass over
   those surfaces, which finds the nearest fragments behind the previous layer
