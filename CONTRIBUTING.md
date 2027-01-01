@@ -44,11 +44,15 @@ release, unless `find_package(SlangKit)` finds an installed one.
 Add or update a test with every change in behavior.
 
 - The rendering tests in `tests/` build a scene through the ANARI API and
-  check pixels. Most run with `ANARI_WEBGPU_DISABLE=1`, so they exercise the
-  software renderer on any machine.
-- `test_slang_material` and `test_buffer_cache` need a GPU device and report
-  "skipped" without one. Run them on a machine with a GPU when a change
-  touches the compute passes, buffer uploads or shading overrides.
+  check pixels. Each runs twice: once with `ANARI_WEBGPU_DISABLE=1`, on the
+  software renderer, and once as `<name>_gpu`, on the GPU renderer.
+- The `_gpu` tests, `test_slang_material` and `test_buffer_cache` need a GPU
+  device and report "skipped" without one. Run them on a machine with a GPU
+  when a change touches the compute passes, buffer uploads or shading
+  overrides.
+- The tests check with `assert`, so `tests/CMakeLists.txt` keeps `assert`
+  enabled in every build type. Call `skipWithoutGpu()` from `TestGpu.h`
+  after creating the device in a new rendering test.
 - `test_shaders` compiles every program with its overrides and hooks.
 - `test_generated_wgsl_up_to_date` fails while `generated/` differs from what
   the shaders compile to. After editing a shader, build the
@@ -64,8 +68,23 @@ reproduce them.
 
 ## Code style
 
-- Match the code around your change: two-space indentation, about 80
-  columns, braces as in the surrounding file.
+- C++ is formatted with VTK's `.clang-format`, using clang-format 18. Other
+  versions format a few constructs differently, and CI checks with 18.1.8.
+  [pre-commit.ci](https://pre-commit.ci) formats each pull request and pushes
+  a commit with the changes to its branch. On a branch in a fork, that needs
+  "Allow edits by maintainers", which is on by default. To format before you
+  commit, install the same hook with [pre-commit](https://pre-commit.com):
+
+  ```sh
+  pipx install pre-commit
+  pre-commit install
+  ```
+
+  `pre-commit run --all-files` formats everything once. If the check fails,
+  its log shows the diff to apply.
+- CI also runs clang-tidy with the checks in `.clang-tidy`. Only the
+  `bugprone-*` and `clang-analyzer-*` findings fail it; the rest are advice
+  in the log.
 - Keep comments to a minimum. Code that needs a comment to be understood is
   usually better renamed or restructured. License lines stay.
 - Use US English spelling in code, documentation and commit messages.

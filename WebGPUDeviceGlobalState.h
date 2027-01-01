@@ -63,7 +63,7 @@ struct WebGPUDeviceGlobalState : public helium::BaseGlobalDeviceState
   RenderingSemaphore renderingSemaphore;
 
   WebGPUDeviceGlobalState(ANARIDevice d);
-  ~WebGPUDeviceGlobalState();
+  ~WebGPUDeviceGlobalState() override;
 };
 
 // Helper functions/macros ////////////////////////////////////////////////////

@@ -15,7 +15,7 @@ namespace anari_webgpu
 struct SpatialField : public Object
 {
   SpatialField(WebGPUDeviceGlobalState* d);
-  virtual ~SpatialField() = default;
+  ~SpatialField() override = default;
   static SpatialField* createInstance(std::string_view subtype, WebGPUDeviceGlobalState* d);
 };
 

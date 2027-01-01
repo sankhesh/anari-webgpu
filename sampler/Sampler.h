@@ -16,7 +16,7 @@ namespace anari_webgpu
 struct Sampler : public Object
 {
   Sampler(WebGPUDeviceGlobalState* d);
-  virtual ~Sampler() = default;
+  ~Sampler() override = default;
   static Sampler* createInstance(std::string_view subtype, WebGPUDeviceGlobalState* d);
 
   virtual float4 eval(float4 attribute) const;

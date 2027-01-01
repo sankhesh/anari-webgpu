@@ -16,7 +16,7 @@ namespace anari_webgpu
 struct Volume : public Object
 {
   Volume(WebGPUDeviceGlobalState* d);
-  virtual ~Volume() = default;
+  ~Volume() override = default;
   static Volume* createInstance(std::string_view subtype, WebGPUDeviceGlobalState* d);
 
   void commitParameters() override;

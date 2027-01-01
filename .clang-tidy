@@ -1,0 +1,35 @@
+# Copyright 2026 Kitware, Inc.
+# SPDX-License-Identifier: Apache-2.0
+
+# The bugprone checks left out flag what the ANARI and WebGPU C APIs require: parameters passed
+# as void*, structs that start zeroed, and helium's deviceState() overloads. They also flag
+# property tables with equal branches, ray marches that step a float, and helpers that return
+# one of their reference arguments.
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-branch-clone,
+  -bugprone-derived-method-shadowing-base-method,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-exception-escape,
+  -bugprone-float-loop-counter,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-invalid-enum-default-initialization,
+  -bugprone-multi-level-implicit-pointer-conversion,
+  -bugprone-narrowing-conversions,
+  -bugprone-return-const-ref-from-parameter,
+  -bugprone-signed-bitwise,
+  -bugprone-throwing-static-initialization,
+  clang-analyzer-*,
+  -clang-analyzer-optin.performance.Padding,
+  misc-definitions-in-headers,
+  misc-misplaced-const,
+  misc-redundant-expression,
+  misc-unused-using-decls,
+  modernize-use-override,
+  performance-*,
+  -performance-enum-size,
+  -performance-inefficient-string-concatenation,
+  -performance-inefficient-vector-operation,
+  -performance-use-std-move
+HeaderFilterRegex: '.*/(array|camera|frame|geometry|light|material|renderer|sampler|spatial_field|surface|volume|world|tests)/[A-Za-z0-9_]+\.h$|.*/(Object|GpuCache|RenderingSemaphore|WebGPU[A-Za-z]*)\.h$'

@@ -17,13 +17,13 @@ namespace anari_webgpu
 struct Object : public helium::BaseObject
 {
   Object(ANARIDataType type, WebGPUDeviceGlobalState* s);
-  virtual ~Object() = default;
+  ~Object() override = default;
 
-  virtual bool getProperty(const std::string_view& name, ANARIDataType type, void* ptr,
-    uint64_t size, uint32_t flags) override;
+  bool getProperty(const std::string_view& name, ANARIDataType type, void* ptr, uint64_t size,
+    uint32_t flags) override;
 
-  virtual void commitParameters() override;
-  virtual void finalize() override;
+  void commitParameters() override;
+  void finalize() override;
 
   bool isValid() const override;
 

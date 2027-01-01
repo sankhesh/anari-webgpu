@@ -248,14 +248,14 @@ WebGPUDevice::WebGPUDevice(ANARIStatusCallback cb, const void* ptr)
   : helium::BaseDevice(cb, ptr)
 {
   m_state = std::make_unique<WebGPUDeviceGlobalState>(this_device());
-  deviceCommitParameters();
+  WebGPUDevice::deviceCommitParameters();
 }
 
 WebGPUDevice::WebGPUDevice(ANARILibrary l)
   : helium::BaseDevice(l)
 {
   m_state = std::make_unique<WebGPUDeviceGlobalState>(this_device());
-  deviceCommitParameters();
+  WebGPUDevice::deviceCommitParameters();
 }
 
 WebGPUDevice::~WebGPUDevice()

@@ -21,6 +21,62 @@ defaults:
     shell: bash
 
 jobs:
+  format:
+    name: clang-format
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Format with the clang-format version VTK uses
+        run: git ls-files '*.h' '*.cpp' | xargs pipx run clang-format==18.1.8 -i
+      - name: Fail on any difference
+        run: |
+          if ! git diff --exit-code; then
+            echo "::error::Formatting differs from clang-format 18.1.8. Apply the diff above with git apply, or run: pre-commit run --all-files"
+            exit 1
+          fi
+
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the workflows
+        run: pipx run --spec actionlint-py==1.7.12.25 actionlint .github/workflows/*.yml
+
+  clang-tidy:
+    name: clang-tidy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CXX: clang++
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dependencies
+        id: deps
+      - name: Configure
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          -DWEBGPU_BACKEND=dawn -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          "-DCMAKE_PREFIX_PATH=${{ steps.deps.outputs.prefix }}"
+      - name: Build, for the generated headers
+        run: cmake --build build --parallel
+      # Only the checks that find bugs fail the job; the rest are advice in the log.
+      - name: Run clang-tidy on the project's sources
+        run: |
+          clang-tidy --version
+          git ls-files '*.cpp' | while read -r f; do
+            if grep -q "\"$PWD/$f\"" build/compile_commands.json; then echo "$f"; fi
+          done | xargs -P "$(nproc)" -n 4 clang-tidy -p build --quiet \
+            "--warnings-as-errors=bugprone-*,clang-analyzer-*"
+
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}

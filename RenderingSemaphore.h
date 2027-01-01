@@ -21,7 +21,10 @@ struct RenderingSemaphore
   void arrayMapRelease()
   {
     std::lock_guard<std::mutex> lock(m_mutex);
-    if (m_arraysMapped > 0 && --m_arraysMapped == 0)
+    if (m_arraysMapped == 0)
+      return;
+    --m_arraysMapped;
+    if (m_arraysMapped == 0)
       m_arraysUnmapped.notify_all();
   }
 

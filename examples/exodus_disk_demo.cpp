@@ -584,9 +584,9 @@ struct View
 
 int main(int argc, char** argv)
 {
-  std::string path = argc > 1 ? argv[1]
-                              : std::string(std::getenv("HOME") ? std::getenv("HOME") : "") +
-      "/Data/SampleData/disk_out_ref.ex2";
+  const char* home = std::getenv("HOME");
+  std::string path =
+    argc > 1 ? argv[1] : std::string(home ? home : "") + "/Data/SampleData/disk_out_ref.ex2";
   std::string varName = argc > 2 ? argv[2] : "Temp";
   bool hasIsovalueArg = argc > 3;
   float isovalueArg = hasIsovalueArg ? std::strtof(argv[3], nullptr) : 0.f;

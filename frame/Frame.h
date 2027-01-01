@@ -26,7 +26,7 @@ namespace anari_webgpu
 struct Frame : public helium::BaseFrame
 {
   Frame(WebGPUDeviceGlobalState* s);
-  ~Frame();
+  ~Frame() override;
 
   bool isValid() const override;
 

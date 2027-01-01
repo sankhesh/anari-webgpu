@@ -73,10 +73,10 @@ The build produces the device library, `anari_library_webgpu`, and a few
 example programs. The install puts the library next to the SlangKit and Slang
 libraries it loads.
 
-Most tests set `ANARI_WEBGPU_DISABLE=1` and check the software renderer, so
-they pass on a machine without a GPU. `test_slang_material` and
-`test_buffer_cache` need a GPU device and are reported as skipped without
-one.
+Each rendering test runs on the software renderer, with
+`ANARI_WEBGPU_DISABLE=1`, and again on the GPU renderer as `<name>_gpu`. The
+`_gpu` tests, `test_slang_material` and `test_buffer_cache` need a GPU device
+and are reported as skipped without one.
 
 Configure stops if it finds no WebGPU implementation. It uses Dawn when
 `find_package(Dawn)` succeeds, and otherwise looks for

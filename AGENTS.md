@@ -20,9 +20,11 @@ cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-- `ANARI_WEBGPU_DISABLE=1` forces the software renderer. Most tests set it.
-- `test_slang_material` and `test_buffer_cache` need a GPU and report
-  "skipped" without one. Say so when they were skipped; a skip is not a pass.
+- `ANARI_WEBGPU_DISABLE=1` forces the software renderer. Each rendering test
+  runs once with it and once on the GPU, as `<name>_gpu`.
+- The `_gpu` tests, `test_slang_material` and `test_buffer_cache` need a GPU
+  and report "skipped" without one. Say so when they were skipped; a skip is
+  not a pass.
 - After editing anything in `shaders/`, build the `anari_webgpu_update_wgsl`
   target and commit `generated/` with the shader.
   `test_generated_wgsl_up_to_date` fails otherwise.
@@ -57,8 +59,8 @@ ctest --test-dir build -C Release --output-on-failure
 - A change in behavior comes with a test in `tests/`.
 - A change an application could notice is listed in
   [COMPATIBILITY.md](COMPATIBILITY.md); record it in `CHANGELOG.md`.
-- Match the surrounding code: two-space indentation, about 80 columns.
-  Keep comments to a minimum and use US English.
+- Format C++ with clang-format 18.1.8 (`pre-commit run --all-files`); CI
+  checks it. Keep comments to a minimum and use US English.
 - Workflows pin actions by commit, set `persist-credentials: false` and
   request the least `permissions` that work.
 

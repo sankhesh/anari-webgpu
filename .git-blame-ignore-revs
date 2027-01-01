@@ -1,0 +1,5 @@
+# Copyright 2026 Kitware, Inc.
+# SPDX-License-Identifier: Apache-2.0
+
+# Format the C++ sources with clang-format 18.1.8
+40fadca97a1a4b9351c06ca67e631769ed1c84ce

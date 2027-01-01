@@ -1,0 +1,20 @@
+# Copyright 2026 Kitware, Inc.
+# SPDX-License-Identifier: Apache-2.0
+
+name: anari-webgpu
+
+queries:
+  - uses: security-and-quality
+
+# These queries flag what the project does by design. Every ANARI handle is a helium object cast
+# to an opaque pointer and back (type-confusion). The WGSL generator and the examples read and
+# write the paths their caller names, and the examples write images with the default file mode
+# (path-injection, world-writable-file-creation). Comments are kept to a minimum
+# (poorly-documented-function).
+query-filters:
+  - exclude:
+      id:
+        - cpp/type-confusion
+        - cpp/path-injection
+        - cpp/world-writable-file-creation
+        - cpp/poorly-documented-function
