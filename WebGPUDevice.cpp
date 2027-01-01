@@ -417,7 +417,16 @@ void WebGPUDevice::initWebGPU()
 
   deviceDesc.label = WGPUStringView{ "anari_webgpu_device", strlen("anari_webgpu_device") };
   deviceDesc.requiredFeatureCount = 0;
+  // Fields and meshes go to the GPU as one buffer each, so ask for the largest the adapter has.
+  WGPULimits supported = WGPU_LIMITS_INIT;
+  WGPULimits required = WGPU_LIMITS_INIT;
   deviceDesc.requiredLimits = nullptr;
+  if (wgpuAdapterGetLimits(state->wgpuAdapter, &supported) == WGPUStatus_Success)
+  {
+    required.maxBufferSize = supported.maxBufferSize;
+    required.maxStorageBufferBindingSize = supported.maxStorageBufferBindingSize;
+    deviceDesc.requiredLimits = &required;
+  }
   deviceDesc.defaultQueue.nextInChain = nullptr;
   deviceDesc.defaultQueue.label =
     WGPUStringView{ "anari_webgpu_queue", strlen("anari_webgpu_queue") };

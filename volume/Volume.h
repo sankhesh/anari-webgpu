@@ -31,13 +31,36 @@ struct VolumeBuffers
   CachedBuffer tables;
   CachedBuffer extremes;
   CachedBuffer cells;
+  CachedBuffer integral;
   CacheKey key;
+  CacheKey integralKey;
+};
+
+// Composites stretches of a ray along which the value changes linearly, front to back. The
+// opacity of a stretch is exact for the table, whatever its length.
+struct SegmentIntegrator
+{
+  static constexpr float kOpaque = 0.999f;
+
+  std::vector<float4> table;
+  float valueMin{ 0.f };
+  float valueScale{ 1.f };
+  float unitDistance{ 1.f };
+  float3 color{ 0.f, 0.f, 0.f };
+  float alpha{ 0.f };
+
+  float4 value(float s) const;
+  float4 integral(float s) const;
+  float4 mean(float s0, float s1) const;
+  // Returns false once nothing behind the stretch can show.
+  bool add(float t0, float t1, float value0, float value1);
 };
 
 struct TransferFunction1DVolume : public Volume
 {
   static constexpr uint32_t kExtremesSize = 1024;
   static constexpr uint32_t kExtremesLevels = 11;
+  static constexpr uint32_t kIntegralBins = 1024;
 
   TransferFunction1DVolume(WebGPUDeviceGlobalState* s);
   void commitParameters() override;
@@ -56,6 +79,11 @@ struct TransferFunction1DVolume : public Volume
   const std::vector<float4>& colors() const;
   const std::vector<float>& opacities() const;
   std::vector<float2> opacityExtremes() const;
+  // The transfer function at kIntegralBins + 1 values spread evenly over the value range, as the
+  // extinction over one unit distance times the color, then the extinction. The first half of
+  // the table is the integral over the range up to each of those values, and the second half is
+  // the function at them. Between two values the function is linear.
+  std::vector<float4> integralTable() const;
   VolumeBuffers& buffers() const;
 
 private:

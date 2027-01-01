@@ -23,6 +23,7 @@ const ProgramEntry kPrograms[] = {
   { "raster", { "anari_raster_common" } },
   { "pbr", { "anari_raster_common" } },
   { "volume", { "anari_raster_common" } },
+  { "unstructured", { "anari_raster_common" } },
 };
 
 } // namespace

@@ -31,14 +31,20 @@ started are in the Git history.
 - `KHR_CAMERA_OMNIDIRECTIONAL`: a camera that sees every direction, as a
   longitude and latitude image.
 - `KHR_SPATIAL_FIELD_UNSTRUCTURED`: a field of tetrahedra, hexahedra, wedges
-  and pyramids, for volumes and isosurfaces. It is sampled onto a regular
-  grid when it is committed.
+  and pyramids, for volumes and isosurfaces. A volume renders the cells
+  themselves: rays walk the mesh from cell to cell and integrate the transfer
+  function over each stretch, so cells of very different sizes keep their
+  detail and no sampling rate applies. An isosurface reads the field from a
+  regular grid that it is sampled onto when it is committed.
 - `KHR_SPATIAL_FIELD_NANOVDB`: a field from a NanoVDB grid of floats. The
   build downloads the NanoVDB headers from OpenVDB 14.0.0, and an install
   includes their license.
 
 ### Changed
 
+- The device asks the adapter for its largest buffer and storage binding
+  sizes, so fields and meshes larger than WebGPU's default 128 MiB fit where
+  the hardware allows.
 - A material with `alphaMode` `blend` is translucent: its surfaces are
   composited in depth order with each other, with what lies behind them and
   with the background, whatever order they are in the world. The GPU

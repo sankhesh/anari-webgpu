@@ -7,6 +7,7 @@
 #include "Object.h"
 #include "array/Array1D.h"
 #include "array/Array3D.h"
+#include "spatial_field/TetMesh.h"
 
 #include <array>
 #include <vector>
@@ -34,6 +35,14 @@ struct FieldBuffers
 {
   CachedBuffer voxels;
   CachedBuffer ranges;
+  CacheKey key;
+};
+
+struct MeshBuffers
+{
+  CachedBuffer vertices;
+  CachedBuffer tets;
+  CachedBuffer shell;
   CacheKey key;
 };
 
@@ -83,15 +92,22 @@ private:
   helium::ChangeObserverPtr<Array3D> m_data;
 };
 
-// Tetrahedra, hexahedra, wedges and pyramids, sampled onto a regular grid that the volume and
-// isosurface code reads like a structuredRegular field. Voxels outside every cell are invalid.
+// Tetrahedra, hexahedra, wedges and pyramids. A volume renders the cells themselves, as the
+// tetrahedra of mesh(). The isosurface code, and a volume whose mesh does not fit the device's
+// buffers, read a regular grid that the cells are sampled onto like a structuredRegular field.
+// Voxels of that grid outside every cell are invalid.
 struct UnstructuredField : public StructuredRegularField
 {
   UnstructuredField(WebGPUDeviceGlobalState* s);
   void commitParameters() override;
   void loadValues() override;
 
+  const TetMesh& mesh() const;
+  MeshBuffers& meshBuffers() const;
+
 private:
+  TetMesh m_mesh;
+  mutable MeshBuffers m_meshBuffers;
   helium::ChangeObserverPtr<Array1D> m_position;
   helium::ChangeObserverPtr<Array1D> m_vertexData;
   helium::ChangeObserverPtr<Array1D> m_cellData;

@@ -207,6 +207,10 @@ private:
   WGPUBindGroupLayout m_volumeBGL{ nullptr };
   WGPUBindGroupLayout m_volumeClassifyBGL{ nullptr };
 
+  WGPUComputePipeline m_meshPipeline{ nullptr };
+  WGPUShaderModule m_meshShader{ nullptr };
+  uint64_t m_maxBindingBytes{ 128ull << 20 };
+
   std::map<std::string, SlangPipelines> m_slangPipelines;
   std::set<std::string> m_reportedMessages;
 

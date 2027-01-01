@@ -345,24 +345,75 @@ perspective camera.
 
 ## Unstructured and NanoVDB fields
 
-The volume and isosurface code reads one kind of field, a regular grid of
-values. The other two field types are sampled onto such a grid when they are
-committed, so they render on every GPU and in the software renderer with the
-code that `structuredRegular` uses.
+### Unstructured
 
-- An `unstructured` field takes tetrahedra, hexahedra, wedges and pyramids
-  (`cell.type` 10, 12, 13 and 14) with `vertex.data` or `cell.data`. Each cell
-  is split into tetrahedra and the value is interpolated linearly inside
-  them. The grid covers the cells' bounding box with about eight voxels per
-  cell, at least 32,768 and at most 4,096,000 in all, so cells that are much
-  smaller than their neighbors lose detail. A point outside every cell has no
-  value: a volume is clear there, and an isosurface stops at the boundary.
-  Without `cell.type`, a cell's type follows from its number of vertices.
-- A `nanovdb` field takes one grid of floats, as NanoVDB 32 writes it, and
-  copies the voxels of its bounding box, so a sparse grid takes the memory of
-  a dense one. A box of more than 2^26 voxels is read at every second or
-  third voxel, and the device says so in a warning. Grids of other value
-  types and grids that are rotated or sheared are not read.
+An `unstructured` field takes tetrahedra, hexahedra, wedges and pyramids
+(`cell.type` 10, 12, 13 and 14) with `vertex.data` or `cell.data`. Without
+`cell.type`, a cell's type follows from its number of vertices.
+
+A volume renders the cells themselves. Each cell is split into tetrahedra, and
+a ray walks from one tetrahedron to the next through the face they share, so
+it visits exactly the cells it crosses, however much their sizes differ. A
+bounding volume hierarchy over the faces on the outside of the mesh finds
+where a ray enters. The same search runs each time a ray leaves the mesh, which
+covers holes, meshes in several pieces and a camera inside the mesh. This
+follows Sahistan et al., "Ray-traced Shell Traversal of Tetrahedral Meshes for
+Direct Volume Visualization" (IEEE VIS 2021), with the search over the outside
+faces done in the compute shader, since WebGPU has no ray tracing hardware to
+give it to.
+
+The value is linear inside a tetrahedron, so it is linear along the stretch
+of the ray inside one. The transfer function is integrated over that stretch
+from a table instead of being sampled at steps. The opacity of a stretch is
+exact whatever its length, a thin feature of the transfer function cannot fall
+between two samples, and `volumeSamplingRate` has no effect on these volumes.
+
+On an Apple M4 Pro, a 1024 x 1024 frame of a translucent volume, where every
+ray crosses the whole mesh, takes these times. About 17 ms of each is the cost
+of a frame of that size with nothing in it.
+
+| Hexahedra | Tetrahedra | Frame    |
+| --------- | ---------- | -------- |
+| 32,768    | 0.2 M      | 25 ms    |
+| 262,144   | 1.6 M      | 35 ms    |
+| 1,000,000 | 6.0 M      | 48 ms    |
+| 2,097,152 | 12.6 M     | 57 ms    |
+
+What to know about it:
+
+- A hexahedron becomes six tetrahedra, a wedge three and a pyramid two, and
+  the value is linear in each of them, not trilinear in the cell. A
+  quadrilateral face is cut along the diagonal from its vertex with the lowest
+  index, so two cells that share the face cut it the same way.
+- Vertices at the same position count as one when the device looks for the
+  neighbor behind a face, so cells that each bring their own vertices still
+  connect. A face without a match, such as one next to a hanging node, is
+  treated as the outside of the mesh. The picture stays right, and each such
+  face costs a search.
+- The mesh takes 32 bytes per tetrahedron and 16 per vertex on the GPU. The
+  device asks the adapter for its largest buffer. With WebGPU's default limit
+  of 128 MiB, which applies when the application passes in its own device,
+  that is room for about four million tetrahedra. A mesh that does not fit
+  renders from the regular grid described next, and the device says so in a
+  performance warning.
+- The software renderer walks the same mesh with the same code path on the
+  CPU.
+
+An isosurface of an unstructured field reads the field from a regular grid
+that the cells are sampled onto when the field is committed. The grid covers
+the cells' bounding box with about eight voxels per cell, at least 32,768 and
+at most 4,096,000 in all, so an isosurface loses detail where cells are much
+smaller than their neighbors. A point outside every cell has no value, and
+the isosurface stops at the boundary.
+
+### NanoVDB
+
+A `nanovdb` field takes one grid of floats, as NanoVDB 32 writes it. It is
+copied onto a regular grid over the grid's bounding box when it is committed,
+so it renders with the code that `structuredRegular` uses and a sparse grid
+takes the memory of a dense one. A box of more than 2^26 voxels is read at
+every second or third voxel, and the device says so in a warning. Grids of
+other value types and grids that are rotated or sheared are not read.
 
 The `cubic` filter is not implemented. A field that asks for it is filtered
 linearly.

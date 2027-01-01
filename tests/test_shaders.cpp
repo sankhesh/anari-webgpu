@@ -128,11 +128,12 @@ static const ProgramCase kCases[] = {
   { "raster", { "depth_main", "main" } },
   { "pbr", { "pbr_depth_main", "pbr_main" } },
   { "volume", { "vol_classify", "vol_main" } },
+  { "unstructured", { "mesh_main" } },
 };
 
 static void testPrecompiled(slangkit::Compiler& compiler)
 {
-  check(anari_webgpu::shaderProgramNames().size() == 4, "the device owns four shader programs");
+  check(anari_webgpu::shaderProgramNames().size() == 5, "the device owns five shader programs");
   for (const ProgramCase& c : kCases)
   {
     slangkit::Artifact a = compiler.compileProgram(anari_webgpu::shaderProgram(c.name));

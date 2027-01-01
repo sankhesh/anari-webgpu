@@ -436,6 +436,19 @@ void Frame::initPipelines()
     m_volumeClassifyBGL = makeBGL(device, classifyEntries, 4);
     m_volumeClassifyPipeline = makePipeline(device, m_volumeShader, m_volumeClassifyBGL,
       "anari_volume_classify_pipeline", "vol_classify");
+
+    // The pass over an unstructured mesh binds its buffers in the same pattern.
+    m_meshShader = createBuiltinShader(device, "unstructured");
+    if (!m_meshShader)
+    {
+      reportMessage(ANARI_SEVERITY_ERROR, "Failed to compile unstructured volume shader");
+      return;
+    }
+    m_meshPipeline =
+      makePipeline(device, m_meshShader, m_volumeBGL, "anari_mesh_pipeline", "mesh_main");
+    WGPULimits limits = WGPU_LIMITS_INIT;
+    if (wgpuDeviceGetLimits(device, &limits) == WGPUStatus_Success)
+      m_maxBindingBytes = std::min(limits.maxStorageBufferBindingSize, limits.maxBufferSize);
   }
 
   m_pipelinesReady = true;
@@ -678,6 +691,8 @@ void Frame::releasePipelines()
   rel(m_volumePipeline, wgpuComputePipelineRelease);
   rel(m_volumeClassifyPipeline, wgpuComputePipelineRelease);
   rel(m_volumeShader, wgpuShaderModuleRelease);
+  rel(m_meshPipeline, wgpuComputePipelineRelease);
+  rel(m_meshShader, wgpuShaderModuleRelease);
   rel(m_volumeBGL, wgpuBindGroupLayoutRelease);
   rel(m_volumeClassifyBGL, wgpuBindGroupLayoutRelease);
 
@@ -795,6 +810,20 @@ struct VolumeUniforms
   uint32_t width, height, colorCount, opacityCount;
   uint32_t maxSteps, nearest, orthographic, cellCount;
   uint32_t auxMask, drawId, auxPad[2];
+};
+
+struct MeshUniforms
+{
+  float inverseViewProjection[16];
+  float viewProjection[16];
+  float worldToObject[16];
+  float eye[4];
+  float lower[4];
+  float upper[4];
+  float valueMin, valueScale, unitDistance, bins;
+  uint32_t width, height, orthographic, cellValues;
+  uint32_t vertexCount, nodeCount, maxSteps, auxMask;
+  uint32_t drawId, pad[3];
 };
 
 static mat4 volumeTextureToWorld(const StructuredRegularField& field, const mat4& xfm)
@@ -1754,6 +1783,86 @@ void Frame::renderView(const float4& background, const std::vector<float4>* back
             surfaceDepthCopied = true;
           }
 
+          const auto* unstructured = dynamic_cast<const UnstructuredField*>(&field);
+          if (unstructured && !unstructured->mesh().empty())
+          {
+            const TetMesh& mesh = unstructured->mesh();
+            const uint64_t vertexBytes = mesh.vertices.size() * sizeof(float4);
+            const uint64_t tetBytes = mesh.tets.size() * sizeof(uint32_t);
+            const uint64_t shellBytes = mesh.shell.size() * sizeof(uint32_t);
+            if (std::max({ vertexBytes, tetBytes, shellBytes }) <= m_maxBindingBytes)
+            {
+              const float2 range = tfVol->valueRange();
+              MeshUniforms mu{};
+              copyMatrix(mu.inverseViewProjection, linalg::inverse(volVP));
+              copyMatrix(mu.viewProjection, volVP);
+              copyMatrix(mu.worldToObject, linalg::inverse(inst->xfm()));
+              const float3 eye = m_view.eye;
+              for (int a = 0; a < 3; a++)
+              {
+                mu.eye[a] = eye[a];
+                mu.lower[a] = mesh.lower[a];
+                mu.upper[a] = mesh.upper[a];
+              }
+              mu.valueMin = range.x;
+              mu.valueScale = range.y != range.x ? 1.f / (range.y - range.x) : 0.f;
+              mu.unitDistance = tfVol->unitDistance();
+              mu.bins = float(TransferFunction1DVolume::kIntegralBins);
+              mu.width = m_size.x;
+              mu.height = m_size.y;
+              mu.orthographic = m_view.orthographic ? 1u : 0u;
+              mu.cellValues = mesh.cellValues ? 1u : 0u;
+              mu.vertexCount = mesh.vertexCount;
+              mu.nodeCount = mesh.nodeCount;
+              mu.maxSteps = mesh.maxSteps();
+              mu.auxMask = aux;
+              mu.drawId = uint32_t(draws.size());
+              draws.push_back({ vol->id(), inst->id(), nullptr });
+
+              MeshBuffers& meshBuffers = unstructured->meshBuffers();
+              const CacheKey meshKey = CacheKey().add(field.lastFinalized());
+              if (meshBuffers.key != meshKey)
+              {
+                meshBuffers.key = meshKey;
+                meshBuffers.vertices.upload(
+                  state, mesh.vertices.data(), vertexBytes, "anari_mesh_vertices");
+                meshBuffers.tets.upload(state, mesh.tets.data(), tetBytes, "anari_mesh_tets");
+                meshBuffers.shell.upload(state, mesh.shell.data(), shellBytes, "anari_mesh_shell");
+              }
+              VolumeBuffers& volumeBuffers = tfVol->buffers();
+              const CacheKey volumeKey = CacheKey().add(tfVol->lastFinalized());
+              if (volumeBuffers.integralKey != volumeKey)
+              {
+                volumeBuffers.integralKey = volumeKey;
+                const std::vector<float4> table = tfVol->integralTable();
+                volumeBuffers.integral.upload(
+                  state, table.data(), table.size() * sizeof(float4), "anari_mesh_integral");
+              }
+
+              WGPUBindGroup bg = makeBindGroup(device, m_volumeBGL,
+                { { m_colorStorageBuf, numPixels * 16ULL }, { m_depthStorageBuf, depthBytes },
+                  { uniformBuffer(&mu, sizeof(mu)), sizeof(mu) },
+                  { meshBuffers.vertices.buffer, vertexBytes },
+                  { meshBuffers.tets.buffer, tetBytes }, { m_auxStorageBuf, auxSize },
+                  { meshBuffers.shell.buffer, shellBytes },
+                  { volumeBuffers.integral.buffer, volumeBuffers.integral.size },
+                  { m_surfaceDepthBuf.buffer, depthBytes } });
+              WGPUComputePassDescriptor passDesc{};
+              passDesc.label = WGPUStringView{ "anari_mesh_pass", 15 };
+              WGPUComputePassEncoder pass = wgpuCommandEncoderBeginComputePass(encoder, &passDesc);
+              wgpuComputePassEncoderSetPipeline(pass, m_meshPipeline);
+              wgpuComputePassEncoderSetBindGroup(pass, 0, bg, 0, nullptr);
+              wgpuComputePassEncoderDispatchWorkgroups(pass, (numPixels + 255) / 256, 1, 1);
+              wgpuComputePassEncoderEnd(pass);
+              wgpuComputePassEncoderRelease(pass);
+              wgpuBindGroupRelease(bg);
+              continue;
+            }
+            reportOnce(ANARI_SEVERITY_PERFORMANCE_WARNING,
+              "unstructured field: the mesh does not fit a buffer of this device, so the volume "
+              "shows the field sampled onto a regular grid");
+          }
+
           const mat4 textureToWorld = volumeTextureToWorld(field, inst->xfm());
           const float baseStep = field.stepSize() / samplingRate;
           const uint3 dims = field.dims();
@@ -2687,6 +2796,20 @@ void Frame::softwareRaymarchVolume()
       const float3 extent(float(std::max(dims.x, 2u) - 1), float(std::max(dims.y, 2u) - 1),
         float(std::max(dims.z, 2u) - 1));
 
+      const auto* unstructured = dynamic_cast<const UnstructuredField*>(&field);
+      const TetMesh* mesh =
+        unstructured && !unstructured->mesh().empty() ? &unstructured->mesh() : nullptr;
+      const mat4 worldToObject = linalg::inverse(inst->xfm());
+      SegmentIntegrator integrator;
+      if (mesh)
+      {
+        const float2 range = tfVol->valueRange();
+        integrator.table = tfVol->integralTable();
+        integrator.valueMin = range.x;
+        integrator.valueScale = range.y != range.x ? 1.f / (range.y - range.x) : 0.f;
+        integrator.unitDistance = unitDistance;
+      }
+
       for (uint32_t py = 0; py < m_size.y; py++)
       {
         for (uint32_t px = 0; px < m_size.x; px++)
@@ -2700,32 +2823,53 @@ void Frame::softwareRaymarchVolume()
           if (surface < 1.f)
             tLimit = std::min(tLimit, linalg::dot(unproject(ndc, surface) - origin, dir));
 
-          const float3 o = linalg::mul(worldToTexture, float4(origin, 1.f)).xyz();
-          const float3 d = linalg::mul(worldToTexture, float4(dir, 0.f)).xyz();
-          const float3 inv = 1.f / d;
-          const float3 t0 = -o * inv, t1 = (1.f - o) * inv;
-          const float3 lo = linalg::min(t0, t1), hi = linalg::max(t0, t1);
-          const float tNear = std::max({ lo.x, lo.y, lo.z, 0.f });
-          const float tFar = std::min({ hi.x, hi.y, hi.z, tLimit });
-          if (!(tNear < tFar))
-            continue;
-
           float3 color(0.f, 0.f, 0.f);
           float alpha = 0.f;
-          for (float t = tNear + 0.5f * step; t < tFar && alpha < 0.99f; t += step)
+          float tNear = 0.f;
+          if (mesh)
           {
-            const float3 tc = linalg::clamp(o + t * d, float3(0.f), float3(1.f));
-            const float value = field.sampleVoxel(tc * extent);
-            if (invalidSample(value))
+            const float3 o = linalg::mul(worldToObject, float4(origin, 1.f)).xyz();
+            const float3 d = linalg::mul(worldToObject, float4(dir, 0.f)).xyz();
+            const float3 center = 0.5f * (mesh->lower + mesh->upper);
+            const float epsilon = 1e-5f *
+              (linalg::length(mesh->upper - mesh->lower) + linalg::length(o - center)) /
+              linalg::length(d);
+            integrator.color = float3(0.f, 0.f, 0.f);
+            integrator.alpha = 0.f;
+            if (!mesh->march(o, d, tLimit, epsilon, tNear,
+                  [&](float t0, float t1, float v0, float v1)
+                  { return integrator.add(t0, t1, v0, v1); }))
               continue;
-            const float n = tfVol->normalized(value);
-            float opacity = tfVol->opacityOf(n);
-            if (opacity <= 0.f)
+            color = integrator.color;
+            alpha = integrator.alpha;
+          }
+          else
+          {
+            const float3 o = linalg::mul(worldToTexture, float4(origin, 1.f)).xyz();
+            const float3 d = linalg::mul(worldToTexture, float4(dir, 0.f)).xyz();
+            const float3 inv = 1.f / d;
+            const float3 t0 = -o * inv, t1 = (1.f - o) * inv;
+            const float3 lo = linalg::min(t0, t1), hi = linalg::max(t0, t1);
+            tNear = std::max({ lo.x, lo.y, lo.z, 0.f });
+            const float tFar = std::min({ hi.x, hi.y, hi.z, tLimit });
+            if (!(tNear < tFar))
               continue;
-            opacity = opacity >= 1.f ? 1.f : 1.f - std::pow(1.f - opacity, step / unitDistance);
-            const float4 c = tfVol->colorOf(n);
-            color += (1.f - alpha) * opacity * float3(c.x, c.y, c.z);
-            alpha += (1.f - alpha) * opacity;
+
+            for (float t = tNear + 0.5f * step; t < tFar && alpha < 0.99f; t += step)
+            {
+              const float3 tc = linalg::clamp(o + t * d, float3(0.f), float3(1.f));
+              const float value = field.sampleVoxel(tc * extent);
+              if (invalidSample(value))
+                continue;
+              const float n = tfVol->normalized(value);
+              float opacity = tfVol->opacityOf(n);
+              if (opacity <= 0.f)
+                continue;
+              opacity = opacity >= 1.f ? 1.f : 1.f - std::pow(1.f - opacity, step / unitDistance);
+              const float4 c = tfVol->colorOf(n);
+              color += (1.f - alpha) * opacity * float3(c.x, c.y, c.z);
+              alpha += (1.f - alpha) * opacity;
+            }
           }
 
           const float4 entry = linalg::mul(vp, float4(origin + tNear * dir, 1.f));

@@ -44,6 +44,7 @@ set(TEST_SOURCES
   test_isosurface.cpp
   test_omnidirectional.cpp
   test_fields.cpp
+  test_unstructured.cpp
 )
 
 foreach(test_src ${TEST_SOURCES})
@@ -82,6 +83,13 @@ set_tests_properties(test_buffer_cache PROPERTIES
   ENVIRONMENT_MODIFICATION "${_library_path}"
   SKIP_RETURN_CODE 77
 )
+
+add_executable(test_tet_mesh test_tet_mesh.cpp "${PROJECT_SOURCE_DIR}/spatial_field/TetMesh.cpp")
+target_include_directories(test_tet_mesh PRIVATE "${PROJECT_SOURCE_DIR}")
+target_link_libraries(test_tet_mesh PRIVATE anari::helium)
+target_compile_features(test_tet_mesh PRIVATE cxx_std_17)
+add_test(NAME test_tet_mesh COMMAND test_tet_mesh)
+set_tests_properties(test_tet_mesh PROPERTIES ENVIRONMENT_MODIFICATION "${_library_path}")
 
 add_executable(test_shaders test_shaders.cpp)
 target_link_libraries(test_shaders PRIVATE anari_webgpu_shaders)

@@ -200,6 +200,86 @@ std::vector<float2> TransferFunction1DVolume::opacityExtremes() const
   return table;
 }
 
+std::vector<float4> TransferFunction1DVolume::integralTable() const
+{
+  const uint32_t n = kIntegralBins;
+  std::vector<float4> table(size_t(n) * 2 + 2);
+  float4* integral = table.data();
+  float4* value = table.data() + n + 1;
+  for (uint32_t i = 0; i <= n; i++)
+  {
+    const float t = float(i) / float(n);
+    const float opacity = opacityOf(t);
+    const float extinction =
+      opacity > 0.f ? std::min(-std::log1p(-std::min(opacity, 1.f)), 16.f) : 0.f;
+    const float4 c = colorOf(t);
+    value[i] = float4(extinction * c.x, extinction * c.y, extinction * c.z, extinction);
+  }
+  integral[0] = float4(0.f, 0.f, 0.f, 0.f);
+  for (uint32_t i = 0; i < n; i++)
+    integral[i + 1] = integral[i] + (value[i] + value[i + 1]) * (0.5f / float(n));
+  return table;
+}
+
+float4 SegmentIntegrator::value(float s) const
+{
+  const uint32_t n = TransferFunction1DVolume::kIntegralBins;
+  const float x = std::clamp(s, 0.f, 1.f) * float(n);
+  const float i = std::min(std::floor(x), float(n - 1));
+  const float4* v = table.data() + n + 1 + size_t(i);
+  return v[0] + (v[1] - v[0]) * (x - i);
+}
+
+float4 SegmentIntegrator::integral(float s) const
+{
+  const uint32_t n = TransferFunction1DVolume::kIntegralBins;
+  const float x = s * float(n);
+  const float i = std::clamp(std::floor(x), 0.f, float(n - 1));
+  const float f = x - i;
+  const float4* v = table.data() + n + 1 + size_t(i);
+  const float4 base = table[size_t(i)];
+  // Outside the range the function keeps the value of its end.
+  if (f < 0.f)
+    return base + v[0] * (f / float(n));
+  if (f > 1.f)
+    return table[size_t(i) + 1] + v[1] * ((f - 1.f) / float(n));
+  return base + (v[0] * f + (v[1] - v[0]) * (0.5f * f * f)) / float(n);
+}
+
+float4 SegmentIntegrator::mean(float s0, float s1) const
+{
+  const uint32_t n = TransferFunction1DVolume::kIntegralBins;
+  if (std::abs(s1 - s0) * float(n) > 0.25f)
+    return (integral(s1) - integral(s0)) / (s1 - s0);
+  return value(0.5f * (s0 + s1));
+}
+
+bool SegmentIntegrator::add(float t0, float t1, float value0, float value1)
+{
+  const float s0 = (value0 - valueMin) * valueScale, s1 = (value1 - valueMin) * valueScale;
+  const float length = (t1 - t0) / unitDistance;
+  const float depth = mean(s0, s1).w * length;
+  if (!(depth > 0.f))
+    return true;
+  // One step is exact when the color does not change along the stretch, and close when the
+  // stretch is thin. Otherwise the stretch is cut so that neither changes much within a piece.
+  const int pieces =
+    int(std::clamp(std::ceil(std::min(std::abs(s1 - s0) * 256.f, depth * 8.f)), 1.f, 32.f));
+  const float step = (s1 - s0) / float(pieces);
+  for (int k = 0; k < pieces; k++)
+  {
+    const float4 m = mean(s0 + step * float(k), s0 + step * float(k + 1));
+    if (!(m.w > 0.f))
+      continue;
+    const float a = 1.f - std::exp(-m.w * length / float(pieces));
+    color += (1.f - alpha) * a * float3(m.x, m.y, m.z) / m.w;
+    alpha += (1.f - alpha) * a;
+    if (alpha >= kOpaque)
+      return false;
+  }
+  return true;
+}
+
 VolumeBuffers& TransferFunction1DVolume::buffers() const
 {
   return m_buffers;

@@ -181,6 +181,7 @@ add_library(
   sampler/Sampler.cpp
   spatial_field/NanoVDBField.cpp
   spatial_field/SpatialField.cpp
+  spatial_field/TetMesh.cpp
   spatial_field/UnstructuredField.cpp
   surface/Surface.cpp
   volume/Volume.cpp

@@ -5,7 +5,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <limits>
+#include <unordered_map>
 
 namespace anari_webgpu
 {
@@ -39,31 +41,6 @@ uint8_t typeWith(uint64_t corners)
     if (cornersOf(type) == corners)
       return type;
   return 0;
-}
-
-// The tetrahedra that fill each cell type, as corners of the cell.
-const std::vector<std::array<int, 4>>& tetrahedraOf(uint8_t type)
-{
-  static const std::vector<std::array<int, 4>> tetrahedron = { { 0, 1, 2, 3 } };
-  static const std::vector<std::array<int, 4>> hexahedron = { { 0, 1, 2, 6 }, { 0, 1, 5, 6 },
-    { 0, 3, 2, 6 }, { 0, 3, 7, 6 }, { 0, 4, 5, 6 }, { 0, 4, 7, 6 } };
-  static const std::vector<std::array<int, 4>> wedge = { { 0, 1, 2, 3 }, { 1, 2, 3, 4 },
-    { 2, 3, 4, 5 } };
-  static const std::vector<std::array<int, 4>> pyramid = { { 0, 1, 2, 4 }, { 0, 2, 3, 4 } };
-  static const std::vector<std::array<int, 4>> none;
-  switch (type)
-  {
-    case kTetrahedron:
-      return tetrahedron;
-    case kHexahedron:
-      return hexahedron;
-    case kWedge:
-      return wedge;
-    case kPyramid:
-      return pyramid;
-    default:
-      return none;
-  }
 }
 
 uint64_t indexAt(const Array1D& array, size_t i)
@@ -100,8 +77,19 @@ void UnstructuredField::commitParameters()
   m_cellIndex = getParamObject<Array1D>("cell.index");
 }
 
+const TetMesh& UnstructuredField::mesh() const
+{
+  return m_mesh;
+}
+
+MeshBuffers& UnstructuredField::meshBuffers() const
+{
+  return m_meshBuffers;
+}
+
 void UnstructuredField::loadValues()
 {
+  m_mesh.clear();
   if (!m_position || m_position->elementType() != ANARI_FLOAT32_VEC3 ||
     !holdsIndices(m_index.get()))
   {
@@ -194,6 +182,63 @@ void UnstructuredField::loadValues()
   if (numValid == 0)
     return;
 
+  // Vertices at the same position rank the same, so that cells with corners of their own still
+  // meet face to face.
+  std::vector<uint32_t> order(numVertices);
+  {
+    struct Key
+    {
+      uint32_t x, y, z;
+      bool operator==(const Key& o) const { return x == o.x && y == o.y && z == o.z; }
+    };
+    struct Hash
+    {
+      size_t operator()(const Key& k) const
+      {
+        return size_t(k.x) * 73856093u ^ size_t(k.y) * 19349663u ^ size_t(k.z) * 83492791u;
+      }
+    };
+    std::unordered_map<Key, uint32_t, Hash> first;
+    first.reserve(numVertices);
+    for (uint32_t v = 0; v < numVertices; v++)
+    {
+      const float3 p = positions[v] + float3(0.f);
+      Key key;
+      std::memcpy(&key, &p, sizeof(key));
+      order[v] = first.emplace(key, v).first->second;
+    }
+  }
+
+  std::vector<float> vertexValues;
+  if (m_vertexData)
+  {
+    vertexValues.resize(numVertices, 0.f);
+    const size_t count = std::min<size_t>(numVertices, m_vertexData->totalSize());
+    for (size_t v = 0; v < count; v++)
+      vertexValues[v] =
+        readAsAttributeValueFlat(m_vertexData->begin(), m_vertexData->elementType(), v).x;
+  }
+
+  std::vector<TetMesh::Corners> tets;
+  std::vector<float> tetValues;
+  for (size_t c = 0; c < cells.size(); c++)
+  {
+    const Cell& cell = cells[c];
+    if (!cellValid(cell))
+      continue;
+    uint32_t corners[8];
+    for (uint32_t k = 0; k < cornersOf(cell.type); k++)
+      corners[k] = uint32_t(indexAt(*m_index, cell.first + k));
+    TetMesh::split(cell.type, corners, order.data(), tets, positions);
+    if (!m_vertexData)
+      tetValues.resize(tets.size(),
+        c < m_cellData->totalSize()
+          ? readAsAttributeValueFlat(m_cellData->begin(), m_cellData->elementType(), c).x
+          : 0.f);
+  }
+  m_mesh.build(positions, uint32_t(numVertices), m_vertexData ? vertexValues.data() : nullptr, tets,
+    tetValues, order.data());
+
   // About eight voxels per cell, between 32^3 and 160^3 in all, and as cubic as the bounds allow.
   const float3 extent = linalg::max(upper - lower, float3(1e-20f));
   const float target = std::clamp(8.f * float(numValid), 32768.f, 4096000.f);
@@ -205,58 +250,41 @@ void UnstructuredField::loadValues()
   m_origin = lower;
   m_spacing = extent / float3(dims - 1u);
 
-  auto valueOfVertex = [&](uint64_t vertex)
+  for (size_t t = 0; t < tets.size(); t++)
   {
-    return vertex < m_vertexData->totalSize()
-      ? readAsAttributeValueFlat(m_vertexData->begin(), m_vertexData->elementType(), vertex).x
-      : 0.f;
-  };
-  for (size_t c = 0; c < cells.size(); c++)
-  {
-    const Cell& cell = cells[c];
-    if (!cellValid(cell))
-      continue;
-    const float cellValue = m_cellData && c < m_cellData->totalSize()
-      ? readAsAttributeValueFlat(m_cellData->begin(), m_cellData->elementType(), c).x
-      : 0.f;
-    for (const auto& tetrahedron : tetrahedraOf(cell.type))
+    float3 p[4];
+    float v[4];
+    for (int k = 0; k < 4; k++)
     {
-      float3 p[4];
-      float v[4];
-      for (int k = 0; k < 4; k++)
+      p[k] = positions[tets[t][k]];
+      v[k] = m_vertexData ? vertexValues[tets[t][k]] : tetValues[t];
+    }
+    const linalg::mat<float, 3, 3> edges(p[1] - p[0], p[2] - p[0], p[3] - p[0]);
+    if (std::abs(linalg::determinant(edges)) < 1e-30f)
+      continue;
+    const linalg::mat<float, 3, 3> toWeights = linalg::inverse(edges);
+    const float3 low = linalg::min(linalg::min(p[0], p[1]), linalg::min(p[2], p[3]));
+    const float3 high = linalg::max(linalg::max(p[0], p[1]), linalg::max(p[2], p[3]));
+    uint3 first, last;
+    for (int a = 0; a < 3; a++)
+    {
+      first[a] = uint32_t(std::max(std::ceil((low[a] - m_origin[a]) / m_spacing[a] - 1e-4f), 0.f));
+      last[a] = uint32_t(std::clamp(
+        std::floor((high[a] - m_origin[a]) / m_spacing[a] + 1e-4f), 0.f, float(dims[a] - 1)));
+    }
+    for (uint32_t z = first.z; z <= last.z; z++)
+    {
+      for (uint32_t y = first.y; y <= last.y; y++)
       {
-        const uint64_t vertex = indexAt(*m_index, cell.first + tetrahedron[k]);
-        p[k] = positions[vertex];
-        v[k] = m_vertexData ? valueOfVertex(vertex) : cellValue;
-      }
-      const linalg::mat<float, 3, 3> edges(p[1] - p[0], p[2] - p[0], p[3] - p[0]);
-      if (std::abs(linalg::determinant(edges)) < 1e-30f)
-        continue;
-      const linalg::mat<float, 3, 3> toWeights = linalg::inverse(edges);
-      const float3 low = linalg::min(linalg::min(p[0], p[1]), linalg::min(p[2], p[3]));
-      const float3 high = linalg::max(linalg::max(p[0], p[1]), linalg::max(p[2], p[3]));
-      uint3 first, last;
-      for (int a = 0; a < 3; a++)
-      {
-        first[a] =
-          uint32_t(std::max(std::ceil((low[a] - m_origin[a]) / m_spacing[a] - 1e-4f), 0.f));
-        last[a] = uint32_t(std::clamp(
-          std::floor((high[a] - m_origin[a]) / m_spacing[a] + 1e-4f), 0.f, float(dims[a] - 1)));
-      }
-      for (uint32_t z = first.z; z <= last.z; z++)
-      {
-        for (uint32_t y = first.y; y <= last.y; y++)
+        for (uint32_t x = first.x; x <= last.x; x++)
         {
-          for (uint32_t x = first.x; x <= last.x; x++)
-          {
-            const float3 at = m_origin + float3(uint3(x, y, z)) * m_spacing;
-            const float3 w = linalg::mul(toWeights, at - p[0]);
-            const float w0 = 1.f - w.x - w.y - w.z;
-            if (std::min({ w0, w.x, w.y, w.z }) < -1e-4f)
-              continue;
-            m_values[(size_t(z) * dims.y + y) * dims.x + x] =
-              w0 * v[0] + w.x * v[1] + w.y * v[2] + w.z * v[3];
-          }
+          const float3 at = m_origin + float3(uint3(x, y, z)) * m_spacing;
+          const float3 w = linalg::mul(toWeights, at - p[0]);
+          const float w0 = 1.f - w.x - w.y - w.z;
+          if (std::min({ w0, w.x, w.y, w.z }) < -1e-4f)
+            continue;
+          m_values[(size_t(z) * dims.y + y) * dims.x + x] =
+            w0 * v[0] + w.x * v[1] + w.y * v[2] + w.z * v[3];
         }
       }
     }
