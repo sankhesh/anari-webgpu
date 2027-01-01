@@ -45,6 +45,8 @@ struct VolumeUniforms
 [vk::binding(9, 0)]  StructuredBuffer<float2>       extremeTable;
 [vk::binding(10, 0)] RWStructuredBuffer<float2>     classified;
 
+static const float kInvalidSample = -1e30f;
+
 float voxel(uint3 i)
 {
     uint3 d = uint3(params.dims.xyz);
@@ -112,12 +114,21 @@ float opacityAt(float t)
 
 struct FieldTransfer : ITransferFunction
 {
+    // A voxel outside an unstructured field holds a value below kInvalidSample. A sample that
+    // touches one normalizes to -1 and has no opacity.
     float normalize(uint component, float value)
     {
+        if (value < kInvalidSample)
+            return -1.f;
         return clamp((value - params.valueMin) * params.valueScale, 0.f, 1.f);
     }
-    float opacity(uint component, float normalized) { return opacityAt(normalized) * colorAt(normalized).a; }
-    float3 color(uint component, float normalized) { return colorAt(normalized).rgb; }
+    float opacity(uint component, float normalized)
+    {
+        if (normalized < 0.f)
+            return 0.f;
+        return opacityAt(normalized) * colorAt(normalized).a;
+    }
+    float3 color(uint component, float normalized) { return colorAt(max(normalized, 0.f)).rgb; }
 };
 
 struct FieldCells : IMacrocells
@@ -145,8 +156,9 @@ void vol_classify(uint3 gid : SV_DispatchThreadID)
     if (i >= params.cellCount)
         return;
     float2 range  = cellRanges[i];
+    // A cell whose voxels are all outside the field has an empty range, and nothing to show.
     classified[i] = range.x > range.y
-        ? float2(1.f)
+        ? float2(0.f)
         : classifyCell(ExtremesTable(), 0u, kExtremesSize,
                        params.valueScale < 0.f ? range.yx : range, params.valueMin,
                        params.valueScale);

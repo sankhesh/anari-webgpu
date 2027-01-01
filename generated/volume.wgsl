@@ -160,6 +160,10 @@ fn centralDifferences_0( c_1 : vec3<f32>,  texCoord_3 : vec3<f32>,  component_0 
 
 fn FieldTransfer_normalize_0( component_1 : u32,  value_0 : f32) -> f32
 {
+    if(value_0 < -1.00000001504746622e+30f)
+    {
+        return -1.0f;
+    }
     return clamp((value_0 - params_0.valueMin_0) * params_0.valueScale_0, 0.0f, 1.0f);
 }
 
@@ -192,6 +196,10 @@ fn colorAt_0( t_1 : f32) -> vec4<f32>
 
 fn FieldTransfer_opacity_0( component_2 : u32,  normalized_0 : f32) -> f32
 {
+    if(normalized_0 < 0.0f)
+    {
+        return 0.0f;
+    }
     return opacityAt_0(normalized_0) * colorAt_0(normalized_0).w;
 }
 
@@ -310,7 +318,7 @@ fn IVolumeShaderHooks_opacityx24defaultImpl_0( s_0 : ptr<function, VolumeSample_
 
 fn FieldTransfer_color_0( component_7 : u32,  normalized_2 : f32) -> vec3<f32>
 {
-    return colorAt_0(normalized_2).xyz;
+    return colorAt_0(max(normalized_2, 0.0f)).xyz;
 }
 
 fn IVolumeHooks_shadesx24defaultImpl_0() -> bool
@@ -1411,7 +1419,7 @@ fn vol_classify(@builtin(global_invocation_id) gid_0 : vec3<u32>)
     var _S93 : vec2<f32>;
     if((range_2.x) > (range_2.y))
     {
-        _S93 = vec2<f32>(1.0f);
+        _S93 = vec2<f32>(0.0f);
     }
     else
     {

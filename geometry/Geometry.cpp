@@ -301,6 +301,10 @@ void IsosurfaceGeometry::tessellate() const
         lower[a]--;
       if (p[a] + 1 < dims[a])
         upper[a]++;
+      if (invalidSample(valueAt(lower)))
+        lower = p;
+      if (invalidSample(valueAt(upper)))
+        upper = p;
       if (upper[a] != lower[a])
         g[a] = (valueAt(upper) - valueAt(lower)) / (float(upper[a] - lower[a]) * spacing[a]);
     }
@@ -348,15 +352,16 @@ void IsosurfaceGeometry::tessellate() const
         for (uint32_t x = 0; x + 1 < dims.x; x++)
         {
           Corner corners[8];
-          bool below = false, above = false;
+          bool below = false, above = false, outside = false;
           for (uint32_t c = 0; c < 8; c++)
           {
             const uint3 p(x + (c & 1u), y + ((c >> 1) & 1u), z + ((c >> 2) & 1u));
             corners[c].value = valueAt(p);
             below = below || corners[c].value < isovalue;
             above = above || corners[c].value >= isovalue;
+            outside = outside || invalidSample(corners[c].value);
           }
-          if (!below || !above)
+          if (!below || !above || outside)
             continue;
           for (uint32_t c = 0; c < 8; c++)
           {

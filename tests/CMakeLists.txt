@@ -43,6 +43,7 @@ set(TEST_SOURCES
   test_area_lights.cpp
   test_isosurface.cpp
   test_omnidirectional.cpp
+  test_fields.cpp
 )
 
 foreach(test_src ${TEST_SOURCES})
@@ -62,6 +63,7 @@ foreach(test_src ${TEST_SOURCES})
     SKIP_RETURN_CODE 77
   )
 endforeach()
+target_include_directories(test_fields SYSTEM PRIVATE "${_nanovdb_include_dir}")
 
 add_executable(test_slang_material test_slang_material.cpp)
 target_link_libraries(test_slang_material PRIVATE anari::anari)

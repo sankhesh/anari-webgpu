@@ -95,6 +95,27 @@ if(NOT SlangKit_FOUND)
   FetchContent_MakeAvailable(SlangKit)
 endif()
 
+# NanoVDB is header only. It reads the grid of a nanovdb spatial field.
+
+set(ANARI_WEBGPU_NANOVDB_INCLUDE_DIR "" CACHE PATH
+  "Directory that holds nanovdb/NanoVDB.h. When empty, the OpenVDB sources are downloaded.")
+if(ANARI_WEBGPU_NANOVDB_INCLUDE_DIR)
+  set(_nanovdb_include_dir "${ANARI_WEBGPU_NANOVDB_INCLUDE_DIR}")
+  set(_nanovdb_license "")
+else()
+  include(FetchContent)
+  FetchContent_Declare(openvdb
+    URL https://github.com/AcademySoftwareFoundation/openvdb/archive/refs/tags/v14.0.0.tar.gz
+    URL_HASH SHA256=2c38592a42a9dc1f3e9749418cc9d286d88ed912232dafee954ce5156174e5b0
+    SOURCE_SUBDIR headers-only)
+  FetchContent_MakeAvailable(openvdb)
+  set(_nanovdb_include_dir "${openvdb_SOURCE_DIR}/nanovdb")
+  set(_nanovdb_license "${openvdb_SOURCE_DIR}/LICENSE")
+endif()
+if(NOT EXISTS "${_nanovdb_include_dir}/nanovdb/NanoVDB.h")
+  message(FATAL_ERROR "No nanovdb/NanoVDB.h in ${_nanovdb_include_dir}")
+endif()
+
 # Shaders
 
 set(_shader_dir "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
@@ -158,7 +179,9 @@ add_library(
   material/Material.cpp
   renderer/Renderer.cpp
   sampler/Sampler.cpp
+  spatial_field/NanoVDBField.cpp
   spatial_field/SpatialField.cpp
+  spatial_field/UnstructuredField.cpp
   surface/Surface.cpp
   volume/Volume.cpp
   world/Group.cpp
@@ -189,6 +212,7 @@ generate_export_header(${PROJECT_NAME} EXPORT_MACRO_NAME "WEBGPU_EXPORT")
 
 target_include_directories(${PROJECT_NAME} PRIVATE $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}>
                                                    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>)
+target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE "${_nanovdb_include_dir}")
 
 # Code generation
 
@@ -218,6 +242,10 @@ install(
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
   ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/anari-webgpu/licenses)
+if(_nanovdb_license)
+  install(FILES "${_nanovdb_license}" DESTINATION ${CMAKE_INSTALL_DATADIR}/anari-webgpu/licenses
+    RENAME LICENSE-OpenVDB)
+endif()
 
 # Example application
 

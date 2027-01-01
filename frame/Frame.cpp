@@ -2710,7 +2710,10 @@ void Frame::softwareRaymarchVolume()
           for (float t = tNear + 0.5f * step; t < tFar && alpha < 0.99f; t += step)
           {
             const float3 tc = linalg::clamp(o + t * d, float3(0.f), float3(1.f));
-            const float n = tfVol->normalized(field.sampleVoxel(tc * extent));
+            const float value = field.sampleVoxel(tc * extent);
+            if (invalidSample(value))
+              continue;
+            const float n = tfVol->normalized(value);
             float opacity = tfVol->opacityOf(n);
             if (opacity <= 0.f)
               continue;

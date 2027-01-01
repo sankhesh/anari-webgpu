@@ -30,6 +30,12 @@ started are in the Git history.
   values.
 - `KHR_CAMERA_OMNIDIRECTIONAL`: a camera that sees every direction, as a
   longitude and latitude image.
+- `KHR_SPATIAL_FIELD_UNSTRUCTURED`: a field of tetrahedra, hexahedra, wedges
+  and pyramids, for volumes and isosurfaces. It is sampled onto a regular
+  grid when it is committed.
+- `KHR_SPATIAL_FIELD_NANOVDB`: a field from a NanoVDB grid of floats. The
+  build downloads the NanoVDB headers from OpenVDB 14.0.0, and an install
+  includes their license.
 
 ### Changed
 

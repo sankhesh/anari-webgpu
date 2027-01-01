@@ -19,6 +19,10 @@ SpatialField* SpatialField::createInstance(std::string_view subtype, WebGPUDevic
 {
   if (subtype == "structuredRegular")
     return new StructuredRegularField(s);
+  if (subtype == "unstructured")
+    return new UnstructuredField(s);
+  if (subtype == "nanovdb")
+    return new NanoVDBField(s);
   return (SpatialField*)new UnknownObject(ANARI_SPATIAL_FIELD, s);
 }
 
@@ -61,6 +65,21 @@ void StructuredRegularField::finalize()
   m_cellRanges.clear();
   m_dims = uint3(0u, 0u, 0u);
   m_cellDims = uint3(0u, 0u, 0u);
+  loadValues();
+  if (m_values.empty())
+    m_dims = uint3(0u, 0u, 0u);
+  else
+    buildCellRanges();
+}
+
+void StructuredRegularField::resize(uint3 dims, float value)
+{
+  m_dims = dims;
+  m_values.assign(size_t(dims.x) * dims.y * dims.z, value);
+}
+
+void StructuredRegularField::loadValues()
+{
   if (!m_data)
   {
     reportMessage(
@@ -68,12 +87,16 @@ void StructuredRegularField::finalize()
     return;
   }
 
-  m_dims = uint3(uint32_t(m_data->size(0)), uint32_t(m_data->size(1)), uint32_t(m_data->size(2)));
-  const size_t count = size_t(m_dims.x) * m_dims.y * m_dims.z;
-  m_values.resize(count);
-  for (size_t i = 0; i < count; i++)
+  resize(
+    uint3(uint32_t(m_data->size(0)), uint32_t(m_data->size(1)), uint32_t(m_data->size(2))), 0.f);
+  for (size_t i = 0; i < m_values.size(); i++)
     m_values[i] = readVoxel(m_data->data(), m_data->elementType(), i);
+}
 
+// The range of the valid values in each block of kCellSize voxels. A block without any keeps
+// an empty range.
+void StructuredRegularField::buildCellRanges()
+{
   auto cells = [](uint32_t d) { return std::max(1u, (std::max(d, 2u) - 2u) / kCellSize + 1u); };
   m_cellDims = uint3(cells(m_dims.x), cells(m_dims.y), cells(m_dims.z));
   m_cellRanges.assign(size_t(m_cellDims.x) * m_cellDims.y * m_cellDims.z,
@@ -85,6 +108,8 @@ void StructuredRegularField::finalize()
       for (uint32_t x = 0; x < m_dims.x; x++)
       {
         const float v = valueAt(x, y, z);
+        if (invalidSample(v))
+          continue;
         const uint32_t cx0 = x ? (x - 1) / kCellSize : 0;
         const uint32_t cy0 = y ? (y - 1) / kCellSize : 0;
         const uint32_t cz0 = z ? (z - 1) / kCellSize : 0;
@@ -110,7 +135,7 @@ void StructuredRegularField::finalize()
 
 bool StructuredRegularField::isValid() const
 {
-  return m_data && !m_values.empty();
+  return !m_values.empty();
 }
 
 float StructuredRegularField::valueAt(uint32_t x, uint32_t y, uint32_t z) const

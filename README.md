@@ -43,7 +43,7 @@ Website, gallery and live renders: <https://sankhesh.github.io/anari-webgpu/>
 | Material       | `matte`, `physicallyBased`                                |
 | Sampler        | `image1D`, `image2D`, `image3D`, `primitive`, `transform` |
 | Light          | `directional`, `point`, `spot`, `quad`, `ring`, `hdri`    |
-| Spatial field  | `structuredRegular`                                       |
+| Spatial field  | `structuredRegular`, `unstructured`, `nanovdb`            |
 | Volume         | `transferFunction1D`                                      |
 | Renderer       | `default`                                                 |
 | Instance       | `transform`                                               |
@@ -60,6 +60,7 @@ You need:
 | [ANARI SDK](https://github.com/KhronosGroup/ANARI-SDK) | 0.17.0 (`next_release`) | Provides the `anari` CMake package and helium |
 | [Dawn](https://dawn.googlesource.com/dawn) | A recent [release package](https://github.com/google/dawn/releases) | The WebGPU implementation. CI uses `v20261210.185708` |
 | [SlangKit](https://github.com/sankhesh/SlangKit) | Fetched by CMake | Downloads its pinned Slang release |
+| [NanoVDB](https://www.openvdb.org) | Fetched by CMake | Header only, from OpenVDB 14.0.0. It reads the grid of a `nanovdb` field. Set `ANARI_WEBGPU_NANOVDB_INCLUDE_DIR` to use a copy you have |
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWEBGPU_BACKEND=dawn \
@@ -340,6 +341,30 @@ image runs to the right and up from there, and its top row is straight `up`.
 A frame with this camera takes about six times as long as one with a
 perspective camera.
 
+## Unstructured and NanoVDB fields
+
+The volume and isosurface code reads one kind of field, a regular grid of
+values. The other two field types are sampled onto such a grid when they are
+committed, so they render on every GPU and in the software renderer with the
+code that `structuredRegular` uses.
+
+- An `unstructured` field takes tetrahedra, hexahedra, wedges and pyramids
+  (`cell.type` 10, 12, 13 and 14) with `vertex.data` or `cell.data`. Each cell
+  is split into tetrahedra and the value is interpolated linearly inside
+  them. The grid covers the cells' bounding box with about eight voxels per
+  cell, at least 32,768 and at most 4,096,000 in all, so cells that are much
+  smaller than their neighbors lose detail. A point outside every cell has no
+  value: a volume is clear there, and an isosurface stops at the boundary.
+  Without `cell.type`, a cell's type follows from its number of vertices.
+- A `nanovdb` field takes one grid of floats, as NanoVDB 32 writes it, and
+  copies the voxels of its bounding box, so a sparse grid takes the memory of
+  a dense one. A box of more than 2^26 voxels is read at every second or
+  third voxel, and the device says so in a warning. Grids of other value
+  types and grids that are rotated or sheared are not read.
+
+The `cubic` filter is not implemented. A field that asks for it is filtered
+linearly.
+
 ## Frame and renderer features
 
 - The renderer's `background` is a color (`FLOAT32_VEC4`) or an image
@@ -434,4 +459,6 @@ there (`anari_slang_raster/`, `anari_slang_pbr/`), which `skc --replay
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE) for details.
+Apache-2.0. See [LICENSE](LICENSE) for details. The library is compiled with
+the NanoVDB headers of [OpenVDB](https://www.openvdb.org), which are also under
+Apache-2.0. An install puts both licenses in `share/anari-webgpu/licenses`.
