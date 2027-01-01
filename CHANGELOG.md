@@ -15,6 +15,12 @@ started are in the Git history.
   WebGPU, and a live render page built from it.
 - Contributor, security and compatibility documentation.
 - An install includes the license under `share/anari-webgpu/licenses`.
+- `KHR_RENDERER_BACKGROUND_IMAGE`: the renderer's `background` can be a 2D
+  array.
+- `KHR_FRAME_ACCUMULATION`: a frame with `accumulation` set averages the
+  samples of successive renders until an object is committed.
+- `KHR_FRAME_COMPLETION_CALLBACK`: a frame calls `frameCompletionCallback`
+  when a render finishes.
 
 ### Changed
 

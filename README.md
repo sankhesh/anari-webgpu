@@ -306,6 +306,20 @@ Besides `channel.color` and `channel.depth`, a frame can map:
 The color pass writes them next to the color into one extra per-pixel buffer,
 which is sized to the frame only when it asks for one of these channels.
 
+## Frame and renderer features
+
+- The renderer's `background` is a color (`FLOAT32_VEC4`) or an image
+  (`ARRAY2D`), which is stretched over the frame with linear filtering.
+- With the frame parameter `accumulation` set, each `anariRenderFrame` adds a
+  sample that is shifted within the pixel, and the color channel holds the
+  average of the samples, so edges become smooth over a few frames. The other
+  channels hold the last sample. Committing any object starts again from the
+  first sample, which is the image a frame without accumulation renders.
+- The frame calls `frameCompletionCallback` with
+  `frameCompletionCallbackUserData` when a render finishes. The call comes
+  from the device's render thread, before `anariFrameReady` reports the frame
+  as ready.
+
 ## Shaders
 
 The device's Slang shaders live in `shaders/`: `clear`, `raster`, `pbr` and

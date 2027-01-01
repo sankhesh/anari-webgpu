@@ -58,7 +58,7 @@ void CachedBuffer::reserve(WebGPUDeviceGlobalState* state, uint64_t bytes, const
   release();
   WGPUBufferDescriptor desc{};
   desc.label = WGPUStringView{ label, std::strlen(label) };
-  desc.usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst;
+  desc.usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst | WGPUBufferUsage_CopySrc;
   desc.size = bytes;
   buffer = wgpuDeviceCreateBuffer(state->wgpuDevice, &desc);
   size = bytes;

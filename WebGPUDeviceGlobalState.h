@@ -61,6 +61,7 @@ struct WebGPUDeviceGlobalState : public helium::BaseGlobalDeviceState
   helium::tasking::TaskQueue taskQueue{ 64 };
 #endif
   RenderingSemaphore renderingSemaphore;
+  ANARIDevice anariDevice{ nullptr };
 
   WebGPUDeviceGlobalState(ANARIDevice d);
   ~WebGPUDeviceGlobalState() override;

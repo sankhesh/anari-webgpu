@@ -8,7 +8,7 @@ struct ClearUniforms_std140_0
     @align(16) width_0 : u32,
     @align(4) height_0 : u32,
     @align(8) auxMask_0 : u32,
-    @align(4) _pad_0 : u32,
+    @align(4) keepColor_0 : u32,
 };
 
 @binding(2) @group(0) var<uniform> params_0 : ClearUniforms_std140_0;
@@ -115,7 +115,10 @@ fn main(@builtin(global_invocation_id) gid_0 : vec3<u32>)
     {
         return;
     }
-    colorBuf_0[idx_0] = params_0.bgColor_0;
+    if((params_0.keepColor_0) == u32(0))
+    {
+        colorBuf_0[idx_0] = params_0.bgColor_0;
+    }
     depthBuf_0[idx_0] = 1.0f;
     var _S7 : vec3<f32> = vec3<f32>(0.0f);
     storeAux_0(params_0.auxMask_0, idx_0, u32(4294967295), u32(4294967295), _S7, _S7);

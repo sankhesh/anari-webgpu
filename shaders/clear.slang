@@ -9,7 +9,7 @@ struct ClearUniforms
     uint   width;
     uint   height;
     uint   auxMask;
-    uint   _pad;
+    uint   keepColor;
 };
 
 [vk::binding(0, 0)] RWStructuredBuffer<float4> colorBuf;
@@ -30,7 +30,8 @@ void main(uint3 gid : SV_DispatchThreadID)
     if (idx >= params.width * params.height)
         return;
 
-    colorBuf[idx] = params.bgColor;
+    if (params.keepColor == 0u)
+        colorBuf[idx] = params.bgColor;
     depthBuf[idx] = 1.f;
     storeAux(Aux(), params.auxMask, idx, kNoId, kNoId, float3(0.f), float3(0.f));
 }

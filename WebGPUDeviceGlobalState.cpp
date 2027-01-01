@@ -9,6 +9,7 @@ namespace anari_webgpu
 
 WebGPUDeviceGlobalState::WebGPUDeviceGlobalState(ANARIDevice d)
   : helium::BaseGlobalDeviceState(d)
+  , anariDevice(d)
 {
 }
 

@@ -89,6 +89,9 @@ void Frame::commitParameters()
   m_normalType = getParam<anari::DataType>("channel.normal", ANARI_UNKNOWN);
   m_albedoType = getParam<anari::DataType>("channel.albedo", ANARI_UNKNOWN);
   m_size = getParam<uint2>("size", uint2(0u, 0u));
+  m_accumulate = getParam<bool>("accumulation", false);
+  m_callback = getParam<ANARIFrameCompletionCallback>("frameCompletionCallback", nullptr);
+  m_callbackUserData = getParam<void*>("frameCompletionCallbackUserData", nullptr);
 }
 
 void Frame::finalize()
@@ -104,6 +107,11 @@ void Frame::finalize()
   const size_t numPixels = size_t(m_size.x) * m_size.y;
   m_perPixelBytes = 4 * (m_colorType == ANARI_FLOAT32_VEC4 ? 4 : 1);
   m_pixelBuffer.resize(numPixels * m_perPixelBytes);
+  m_color.resize(numPixels);
+  m_accumulation.clear();
+  m_accumulatedSamples = 0;
+  m_backgroundKey = CacheKey();
+  m_background.clear();
   m_depthBuffer.resize(m_depthType == ANARI_FLOAT32 ? numPixels : 0);
   m_zBuffer.resize(numPixels);
   m_primIdBuffer.resize(m_primIdType == ANARI_UINT32 ? numPixels : 0);
@@ -295,7 +303,7 @@ void Frame::initComputeResources()
     WGPUBufferDescriptor desc{};
     desc.nextInChain = nullptr;
     desc.label = WGPUStringView{ "anari_fb_color", 14 };
-    desc.usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc;
+    desc.usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst;
     desc.size = numPixels * sizeof(float) * 4;
     desc.mappedAtCreation = false;
     m_colorStorageBuf = wgpuDeviceCreateBuffer(device, &desc);
@@ -1002,6 +1010,85 @@ static mat4 projectionOf(const Camera& camera, float aspect)
   return camera.projectionMatrix(aspect, camera.orthographic() ? 0.f : kNear, kFar);
 }
 
+Frame::View Frame::currentView() const
+{
+  View v;
+  v.view = m_camera->viewMatrix();
+  v.projection = projectionOf(*m_camera, float(m_size.x) / float(m_size.y));
+  v.eye = m_camera->position();
+  v.orthographic = m_camera->orthographic();
+  return v;
+}
+
+static float radicalInverse(uint32_t i, uint32_t base)
+{
+  float result = 0.f, fraction = 1.f / float(base);
+  for (; i > 0; i /= base, fraction /= float(base))
+    result += float(i % base) * fraction;
+  return result;
+}
+
+uint32_t Frame::beginAccumulation()
+{
+  if (!m_accumulate)
+    return 0;
+  const auto& commits = deviceState()->commitBuffer;
+  const helium::TimeStamp scene =
+    std::max(commits.lastObjectCommit(), commits.lastObjectFinalization());
+  if (scene != m_accumulatedScene || m_accumulation.size() != m_color.size())
+  {
+    m_accumulatedScene = scene;
+    m_accumulatedSamples = 0;
+    m_accumulation.assign(m_color.size(), float4(0.f));
+  }
+  return m_accumulatedSamples;
+}
+
+void Frame::resolveColor(uint32_t sample)
+{
+  if (m_accumulate && m_accumulation.size() == m_color.size())
+  {
+    const float weight = 1.f / float(sample + 1);
+    for (size_t i = 0; i < m_color.size(); i++)
+    {
+      m_accumulation[i] += (m_color[i] - m_accumulation[i]) * weight;
+      m_color[i] = m_accumulation[i];
+    }
+    m_accumulatedSamples = sample + 1;
+  }
+  for (size_t i = 0; i < m_color.size(); i++)
+  {
+    uint8_t* out = m_pixelBuffer.data() + i * m_perPixelBytes;
+    if (m_colorType == ANARI_FLOAT32_VEC4)
+      std::memcpy(out, &m_color[i], sizeof(float4));
+    else if (m_colorType == ANARI_UFIXED8_VEC4 || m_colorType == ANARI_UFIXED8_RGBA_SRGB)
+    {
+      const uint32_t c = m_colorType == ANARI_UFIXED8_VEC4
+        ? helium::cvt_color_to_uint32(m_color[i])
+        : helium::cvt_color_to_uint32_srgb(m_color[i]);
+      std::memcpy(out, &c, sizeof(c));
+    }
+  }
+}
+
+const std::vector<float4>* Frame::backgroundPixels()
+{
+  if (!m_renderer || !m_renderer->backgroundImage())
+    return nullptr;
+  const CacheKey key = m_renderer->backgroundKey();
+  if (key != m_backgroundKey || m_background.size() != m_color.size())
+  {
+    m_backgroundKey = key;
+    m_background.resize(m_color.size());
+    for (uint32_t y = 0; y < m_size.y; y++)
+      for (uint32_t x = 0; x < m_size.x; x++)
+        m_background[size_t(y) * m_size.x + x] = m_renderer->backgroundAt(
+          float2((float(x) + 0.5f) / float(m_size.x), 1.f - (float(y) + 0.5f) / float(m_size.y)));
+    m_backgroundBuf.release();
+  }
+  return &m_background;
+}
+
 static constexpr size_t kMaxLights = 32;
 static_assert(sizeof(LightRecord) == 48, "LightRecord must match SceneLight");
 
@@ -1044,6 +1131,8 @@ void Frame::renderFrame()
     {
       state->renderingSemaphore.frameStart();
       render();
+      if (m_callback)
+        m_callback(m_callbackUserData, state->anariDevice, (ANARIFrame)this);
       state->renderingSemaphore.frameEnd();
     });
 }
@@ -1053,9 +1142,22 @@ void Frame::render()
   auto start = std::chrono::steady_clock::now();
   auto* state = deviceState();
   m_uploadedBytes = 0;
+  uint32_t sample = 0;
+  const std::vector<float4>* backgroundImage = nullptr;
 
   if (!m_valid || !m_world || m_size.x == 0 || m_size.y == 0)
     goto done;
+
+  m_view = currentView();
+  sample = beginAccumulation();
+  if (sample > 0)
+  {
+    mat4 shift = linalg::identity;
+    shift[3][0] = (2.f * radicalInverse(sample, 2) - 1.f) / float(m_size.x);
+    shift[3][1] = (2.f * radicalInverse(sample, 3) - 1.f) / float(m_size.y);
+    m_view.projection = linalg::mul(shift, m_view.projection);
+  }
+  backgroundImage = backgroundPixels();
 
   if (state->wgpuDevice)
   {
@@ -1085,7 +1187,7 @@ void Frame::render()
         struct ClearUniforms
         {
           float bgColor[4];
-          uint32_t width, height, auxMask, _pad;
+          uint32_t width, height, auxMask, keepColor;
         } cp{};
         cp.bgColor[0] = bgc.x;
         cp.bgColor[1] = bgc.y;
@@ -1094,6 +1196,15 @@ void Frame::render()
         cp.width = m_size.x;
         cp.height = m_size.y;
         cp.auxMask = aux;
+        if (backgroundImage)
+        {
+          const uint64_t bytes = backgroundImage->size() * sizeof(float4);
+          if (!m_backgroundBuf.buffer)
+            m_backgroundBuf.upload(state, backgroundImage->data(), bytes, "anari_background");
+          wgpuCommandEncoderCopyBufferToBuffer(
+            encoder, m_backgroundBuf.buffer, 0, m_colorStorageBuf, 0, bytes);
+          cp.keepColor = 1;
+        }
 
         WGPUBuffer ub = uniformBuffer(&cp, sizeof(cp));
 
@@ -1124,12 +1235,10 @@ void Frame::render()
       }
 
       {
-        const Camera& cam = *m_camera;
-        float aspect = float(m_size.x) / float(m_size.y);
-        const mat4 view = cam.viewMatrix();
-        const mat4 proj = projectionOf(cam, aspect);
+        const mat4 view = m_view.view;
+        const mat4 proj = m_view.projection;
         mat4 vp = linalg::mul(proj, view);
-        const uint32_t parallel = cam.orthographic() ? 1 : 0;
+        const uint32_t parallel = m_view.orthographic ? 1 : 0;
 
         float ambientRad = m_renderer ? m_renderer->ambientRadiance() : 0.3f;
         std::vector<LightRecord> lights = sceneLights(*m_world, view);
@@ -1390,9 +1499,7 @@ void Frame::render()
         }
       }
 
-      const Camera& volCam = *m_camera;
-      const float volAspect = float(m_size.x) / float(m_size.y);
-      const mat4 volVP = linalg::mul(projectionOf(volCam, volAspect), volCam.viewMatrix());
+      const mat4 volVP = linalg::mul(m_view.projection, m_view.view);
       const float samplingRate = m_renderer ? m_renderer->volumeSamplingRate() : 0.5f;
       const uint64_t depthBytes = numPixels * sizeof(uint32_t);
       bool surfaceDepthCopied = false;
@@ -1441,7 +1548,7 @@ void Frame::render()
           vu.cellDims[1] = float(cellDims.y);
           vu.cellDims[2] = float(cellDims.z);
           vu.cellDims[3] = float(StructuredRegularField::kCellSize);
-          const float3 eye = volCam.position();
+          const float3 eye = m_view.eye;
           vu.eye[0] = eye.x;
           vu.eye[1] = eye.y;
           vu.eye[2] = eye.z;
@@ -1455,7 +1562,7 @@ void Frame::render()
           vu.opacityCount = uint32_t(opacities.size());
           vu.maxSteps = volumeMaxSteps(textureToWorld, baseStep);
           vu.nearest = field.nearestFilter() ? 1u : 0u;
-          vu.orthographic = volCam.orthographic() ? 1u : 0u;
+          vu.orthographic = m_view.orthographic ? 1u : 0u;
           vu.cellCount = uint32_t(ranges.size());
           vu.auxMask = aux;
           vu.drawId = uint32_t(draws.size());
@@ -1565,7 +1672,7 @@ void Frame::render()
           const uint32_t* auxData =
             aux ? reinterpret_cast<const uint32_t*>(mapped) + numPixels * 5 : nullptr;
           const uint32_t stride = auxStride(aux);
-          const mat4 viewToWorld = linalg::transpose(m_camera->viewMatrix());
+          const mat4 viewToWorld = linalg::transpose(m_view.view);
           auto vec3At = [](const uint32_t* words)
           {
             float3 v;
@@ -1607,31 +1714,32 @@ void Frame::render()
     }
     else
     {
-      auto bgc = m_renderer ? m_renderer->background() : float4(0, 0, 0, 1);
-      for (uint32_t y = 0; y < m_size.y; y++)
-        for (uint32_t x = 0; x < m_size.x; x++)
-          writeSample(x, y, PixelSample(bgc));
-      clearChannels();
-      softwareRasterize();
-      softwareRaymarchVolume();
+      softwareRender(backgroundImage);
     }
   }
   else
   {
-    auto bgc = m_renderer ? m_renderer->background() : float4(0, 0, 0, 1);
-    for (uint32_t y = 0; y < m_size.y; y++)
-      for (uint32_t x = 0; x < m_size.x; x++)
-        writeSample(x, y, PixelSample(bgc));
-    clearChannels();
-    softwareRasterize();
-    softwareRaymarchVolume();
+    softwareRender(backgroundImage);
   }
 
   depthToDistance();
+  resolveColor(sample);
 
 done:
   auto end = std::chrono::steady_clock::now();
   m_duration = std::chrono::duration<float>(end - start).count();
+}
+
+void Frame::softwareRender(const std::vector<float4>* backgroundImage)
+{
+  const float4 background = m_renderer ? m_renderer->background() : float4(0.f, 0.f, 0.f, 1.f);
+  for (uint32_t y = 0; y < m_size.y; y++)
+    for (uint32_t x = 0; x < m_size.x; x++)
+      writeSample(x, y,
+        PixelSample(backgroundImage ? (*backgroundImage)[size_t(y) * m_size.x + x] : background));
+  clearChannels();
+  softwareRasterize();
+  softwareRaymarchVolume();
 }
 
 void Frame::depthToDistance()
@@ -1639,9 +1747,8 @@ void Frame::depthToDistance()
   if (m_depthBuffer.empty() || !m_camera)
     return;
 
-  const float aspect = float(m_size.x) / float(m_size.y);
-  const bool orthographic = m_camera->orthographic();
-  const mat4 projInv = linalg::inverse(projectionOf(*m_camera, aspect));
+  const bool orthographic = m_view.orthographic;
+  const mat4 projInv = linalg::inverse(m_view.projection);
   for (uint32_t y = 0; y < m_size.y; y++)
   {
     for (uint32_t x = 0; x < m_size.x; x++)
@@ -1833,10 +1940,9 @@ void Frame::softwareRasterize()
     m_zBuffer.size() < size_t(m_size.x) * size_t(m_size.y))
     return;
 
-  float aspect = float(m_size.x) / float(m_size.y);
-  const mat4 view = m_camera->viewMatrix();
-  mat4 vp = linalg::mul(projectionOf(*m_camera, aspect), view);
-  const bool parallel = m_camera->orthographic();
+  const mat4 view = m_view.view;
+  mat4 vp = linalg::mul(m_view.projection, view);
+  const bool parallel = m_view.orthographic;
   const std::vector<LightRecord> lights = sceneLights(*m_world, view);
   float ambientRad = m_renderer ? m_renderer->ambientRadiance() : 0.3f;
   const mat4 viewToWorld = linalg::transpose(view);
@@ -2135,9 +2241,7 @@ void Frame::softwareRaymarchVolume()
     m_zBuffer.size() < size_t(m_size.x) * size_t(m_size.y))
     return;
 
-  const Camera& cam = *m_camera;
-  const float aspect = float(m_size.x) / float(m_size.y);
-  const mat4 vp = linalg::mul(projectionOf(cam, aspect), cam.viewMatrix());
+  const mat4 vp = linalg::mul(m_view.projection, m_view.view);
   const mat4 vpInv = linalg::inverse(vp);
   const float samplingRate = m_renderer ? m_renderer->volumeSamplingRate() : 0.5f;
   auto unproject = [&](float2 ndc, float depth)
@@ -2145,26 +2249,6 @@ void Frame::softwareRaymarchVolume()
     const float4 p = linalg::mul(vpInv, float4(ndc.x, ndc.y, depth, 1.f));
     return p.xyz() / p.w;
   };
-  auto readColor = [&](uint32_t idx)
-  {
-    const auto* c = m_pixelBuffer.data() + idx * m_perPixelBytes;
-    if (m_colorType == ANARI_FLOAT32_VEC4)
-    {
-      float4 v;
-      std::memcpy(&v, c, sizeof(v));
-      return v;
-    }
-    float4 v(c[0] / 255.f, c[1] / 255.f, c[2] / 255.f, c[3] / 255.f);
-    if (m_colorType == ANARI_UFIXED8_RGBA_SRGB)
-    {
-      using helium::ToneMapMode;
-      v = float4(helium::toneMap<ToneMapMode::FROM_SRGB>(v.x),
-        helium::toneMap<ToneMapMode::FROM_SRGB>(v.y), helium::toneMap<ToneMapMode::FROM_SRGB>(v.z),
-        v.w);
-    }
-    return v;
-  };
-
   std::vector<float> nearest = m_zBuffer;
 
   for (auto* inst : m_world->instances())
@@ -2190,7 +2274,7 @@ void Frame::softwareRaymarchVolume()
         for (uint32_t px = 0; px < m_size.x; px++)
         {
           const float2 ndc((px + 0.5f) / m_size.x * 2.f - 1.f, 1.f - (py + 0.5f) / m_size.y * 2.f);
-          const float3 origin = cam.orthographic() ? unproject(ndc, 0.f) : cam.position();
+          const float3 origin = m_view.orthographic ? unproject(ndc, 0.f) : m_view.eye;
           const float3 farPoint = unproject(ndc, 1.f);
           const float3 dir = linalg::normalize(farPoint - origin);
           float tLimit = linalg::length(farPoint - origin);
@@ -2242,7 +2326,7 @@ void Frame::softwareRaymarchVolume()
 
           color = linalg::min(color, float3(1.f));
           alpha = std::min(alpha, 1.f);
-          const float4 behind = readColor(idx);
+          const float4 behind = m_color[idx];
           writeSample(int(px), int(py),
             PixelSample(
               float4(color.x + behind.x * (1.f - alpha), color.y + behind.y * (1.f - alpha),
@@ -2339,27 +2423,7 @@ uint32_t Frame::outputIndex(int x, int y) const
 void Frame::writeSample(int x, int y, const PixelSample& s)
 {
   const auto idx = outputIndex(x, y);
-  auto* color = m_pixelBuffer.data() + (idx * m_perPixelBytes);
-  switch (m_colorType)
-  {
-    case ANARI_UFIXED8_VEC4:
-    {
-      auto c = helium::cvt_color_to_uint32(s.color);
-      std::memcpy(color, &c, sizeof(c));
-      break;
-    }
-    case ANARI_UFIXED8_RGBA_SRGB:
-    {
-      auto c = helium::cvt_color_to_uint32_srgb(s.color);
-      std::memcpy(color, &c, sizeof(c));
-      break;
-    }
-    case ANARI_FLOAT32_VEC4:
-      std::memcpy(color, &s.color, sizeof(s.color));
-      break;
-    default:
-      break;
-  }
+  m_color[idx] = s.color;
   if (!m_depthBuffer.empty())
     m_depthBuffer[idx] = s.depth;
 }

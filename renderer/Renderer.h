@@ -3,7 +3,9 @@
 
 #pragma once
 
+#include "GpuCache.h"
 #include "Object.h"
+#include "array/Array2D.h"
 #include <limits>
 
 namespace anari_webgpu
@@ -41,11 +43,15 @@ struct Renderer : public Object
   void commitParameters() override;
 
   float4 background() const;
+  const Array2D* backgroundImage() const;
+  float4 backgroundAt(float2 screen) const;
+  CacheKey backgroundKey() const;
   float ambientRadiance() const;
   float volumeSamplingRate() const;
 
 private:
   float4 m_background{ 0.f, 0.f, 0.f, 1.f };
+  helium::IntrusivePtr<Array2D> m_backgroundImage;
   float m_ambientRadiance{ 1.f };
   float m_volumeSamplingRate{ 0.5f };
 };

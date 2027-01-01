@@ -91,9 +91,22 @@ private:
   uint32_t auxMask() const;
   uint32_t outputIndex(int x, int y) const;
 
+  struct View
+  {
+    mat4 view;
+    mat4 projection;
+    float3 eye;
+    bool orthographic{ false };
+  };
+
   void render();
   void waitOnOutstandingWorkIfNeeded();
+  View currentView() const;
+  uint32_t beginAccumulation();
+  void resolveColor(uint32_t sample);
+  const std::vector<float4>* backgroundPixels();
   void depthToDistance();
+  void softwareRender(const std::vector<float4>* backgroundImage);
   void softwareRasterize();
   void softwareRaymarchVolume();
 
@@ -102,6 +115,19 @@ private:
   bool m_valid{ false };
   int m_perPixelBytes{ 1 };
   uint2 m_size{ 0u, 0u };
+  View m_view;
+
+  bool m_accumulate{ false };
+  uint32_t m_accumulatedSamples{ 0 };
+  helium::TimeStamp m_accumulatedScene{ 0 };
+  std::vector<float4> m_accumulation;
+
+  ANARIFrameCompletionCallback m_callback{ nullptr };
+  void* m_callbackUserData{ nullptr };
+
+  CacheKey m_backgroundKey;
+  std::vector<float4> m_background;
+  CachedBuffer m_backgroundBuf;
 
   anari::DataType m_colorType{ ANARI_UNKNOWN };
   anari::DataType m_depthType{ ANARI_UNKNOWN };
@@ -112,6 +138,7 @@ private:
   anari::DataType m_albedoType{ ANARI_UNKNOWN };
 
   std::vector<uint8_t> m_pixelBuffer;
+  std::vector<float4> m_color;
   std::vector<float> m_depthBuffer;
   std::vector<float> m_zBuffer;
   std::vector<uint32_t> m_primIdBuffer;
