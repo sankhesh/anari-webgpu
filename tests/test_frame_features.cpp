@@ -13,6 +13,11 @@ struct Completion
   int calls{ 0 };
   ANARIDevice device{ nullptr };
   ANARIFrame frame{ nullptr };
+  ANARIArray1D array{ nullptr };
+  const void* mappedArray{ nullptr };
+  const void* mappedFrame{ nullptr };
+  uint32_t mappedWidth{ 0 };
+  int duration{ 0 };
 };
 
 void onFrameCompletion(const void* user, ANARIDevice device, ANARIFrame frame)
@@ -21,6 +26,19 @@ void onFrameCompletion(const void* user, ANARIDevice device, ANARIFrame frame)
   completion->calls++;
   completion->device = device;
   completion->frame = frame;
+  if (!completion->array)
+    return;
+  // The callback may call the device: map an array of the scene, and query and map its frame.
+  completion->mappedArray = anariMapArray(device, completion->array);
+  anariUnmapArray(device, completion->array);
+  float duration = 0.f;
+  completion->duration = anariGetProperty(
+    device, frame, "duration", ANARI_FLOAT32, &duration, sizeof(duration), ANARI_WAIT);
+  uint32_t height = 0;
+  ANARIDataType type = ANARI_UNKNOWN;
+  completion->mappedFrame =
+    anariMapFrame(device, frame, "channel.color", &completion->mappedWidth, &height, &type);
+  anariUnmapFrame(device, frame, "channel.color");
 }
 
 anari::Surface whiteRectangle(anari::Device d, float x0, float y0, float x1, float y1)
@@ -42,10 +60,26 @@ void testCompletionCallback(Device& d)
   assert(completion.calls == 1 && completion.device == d.device && completion.frame == f);
   render(d, f);
   assert(completion.calls == 2);
+
+  const float3 positions[] = { { 0.f, 0.f, 0.f }, { 1.f, 0.f, 0.f }, { 0.f, 1.f, 0.f } };
+  anari::Array1D shared = anariNewArray1D(d, positions, nullptr, nullptr, ANARI_FLOAT32_VEC3, 3);
+  anari::Geometry triangle = anari::newObject<anari::Geometry>(d, "triangle");
+  anari::setParameter(d, triangle, "vertex.position", shared);
+  anari::commitParameters(d, triangle);
+  anari::setAndReleaseParameter(
+    d, f, "world", world(d, { surface(d, triangle, matte(d, float3(1.f))) }));
+  anari::commitParameters(d, f);
+  completion.array = shared;
+  render(d, f);
+  assert(completion.calls == 3 && completion.mappedArray == positions);
+  assert(completion.duration == 1 && completion.mappedFrame && completion.mappedWidth == 64);
+  completion.array = nullptr;
+  anari::release(d, shared);
+
   anari::unsetParameter(d, f, "frameCompletionCallback");
   anari::commitParameters(d, f);
   render(d, f);
-  assert(completion.calls == 2);
+  assert(completion.calls == 3);
   anari::release(d, f);
   printf(" PASSED\n");
 }

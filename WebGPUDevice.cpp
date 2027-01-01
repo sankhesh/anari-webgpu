@@ -89,6 +89,13 @@ void WebGPUDevice::unmapArray(ANARIArray a)
   deviceState()->renderingSemaphore.arrayMapRelease();
 }
 
+// helium holds the frame's lock while it waits. Without it, a completion callback can query and
+// map its frame while the application waits for that frame.
+int WebGPUDevice::frameReady(ANARIFrame f, ANARIWaitMask m)
+{
+  return helium::referenceFromHandle<helium::BaseFrame>(f).frameReady(m);
+}
+
 // API Objects ////////////////////////////////////////////////////////////////
 
 ANARIArray1D WebGPUDevice::newArray1D(const void* appMemory, ANARIMemoryDeleter deleter,

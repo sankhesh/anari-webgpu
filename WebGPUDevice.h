@@ -21,6 +21,7 @@ struct WebGPUDevice : public helium::BaseDevice
 
   void* mapArray(ANARIArray) override;
   void unmapArray(ANARIArray) override;
+  int frameReady(ANARIFrame, ANARIWaitMask) override;
 
   // API Objects //////////////////////////////////////////////////////////////
 

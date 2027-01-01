@@ -1069,9 +1069,14 @@ void Frame::resolveColor(uint32_t sample)
 {
   if (m_accumulate && m_accumulation.size() == m_color.size())
   {
+    // A fixed point channel shows nothing above 1, so a sample counts as what it would show.
+    // An edge between a bright surface and a dark one would otherwise resolve too bright.
+    const bool clamped = m_colorType != ANARI_FLOAT32_VEC4;
     const float weight = 1.f / float(sample + 1);
     for (size_t i = 0; i < m_color.size(); i++)
     {
+      if (clamped)
+        m_color[i] = linalg::clamp(m_color[i], float4(0.f), float4(1.f));
       m_accumulation[i] += (m_color[i] - m_accumulation[i]) * weight;
       m_color[i] = m_accumulation[i];
     }
@@ -1261,9 +1266,9 @@ void Frame::renderFrame()
     {
       state->renderingSemaphore.frameStart();
       render();
+      state->renderingSemaphore.frameEnd();
       if (m_callback)
         m_callback(m_callbackUserData, state->anariDevice, (ANARIFrame)this);
-      state->renderingSemaphore.frameEnd();
     });
 }
 
@@ -2341,9 +2346,9 @@ void Frame::softwareRasterize()
   const mat4 view = m_view.view;
   mat4 vp = linalg::mul(m_view.projection, view);
   const bool parallel = m_view.orthographic;
+  float ambientRad = m_renderer ? m_renderer->ambientRadiance() : 0.3f;
   const SceneLighting lighting = sceneLights(*m_world, view);
   const std::vector<LightRecord>& lights = lighting.lights;
-  float ambientRad = m_renderer ? m_renderer->ambientRadiance() : 0.3f;
   const mat4 viewToWorld = linalg::transpose(view);
 
   std::fill(m_zBuffer.begin(), m_zBuffer.end(), std::numeric_limits<float>::max());
@@ -2816,8 +2821,12 @@ bool Frame::ready() const
   return !m_future.valid() || helium::tasking::isReady(m_future);
 }
 
+// The completion callback runs on the worker thread, inside the task that m_future stands for.
+// A call it makes on its own frame finds the render done and has nothing to wait for.
 void Frame::wait()
 {
+  if (deviceState()->taskQueue.onWorkerThread())
+    return;
   if (m_future.valid())
   {
     m_future.get();

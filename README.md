@@ -272,11 +272,13 @@ The GPU path renders with compute passes:
   up to 64 light samples in view space. A directional, point or spot light is
   one sample. A quad light emits from a 4 by 4 grid of points and a ring light
   from 16 points on the ring, so each takes 16 samples, and each point dims
-  with the cosine of the angle to the light's normal. No light casts shadows.
+  with the cosine of the angle to the light's normal. No light casts shadows,
+  and a quad or ring light that is in view is not drawn.
 - An `hdri` light adds the diffuse light of its environment, which is kept as
   nine spherical harmonics coefficients, to the ambient term. It has no
   specular reflection. Pixels that no surface covers show the environment,
-  unless the light's `visible` parameter is false. One `hdri` light is used.
+  filtered linearly, unless the light's `visible` parameter is false. One
+  `hdri` light is used.
 - Surfaces whose material has `alphaMode` `blend` are drawn after the opaque
   ones by depth peeling: a layer is one depth pass and one color pass over
   those surfaces, which finds the nearest fragments behind the previous layer
@@ -371,13 +373,17 @@ linearly.
   (`ARRAY2D`), which is stretched over the frame with linear filtering.
 - With the frame parameter `accumulation` set, each `anariRenderFrame` adds a
   sample that is shifted within the pixel, and the color channel holds the
-  average of the samples, so edges become smooth over a few frames. The other
-  channels hold the last sample. Committing any object starts again from the
-  first sample, which is the image a frame without accumulation renders.
+  average of the samples, so edges become smooth over a few frames. For a
+  fixed point color channel each sample is clamped to what the channel can
+  show before it is averaged, which keeps the edge of an overexposed surface
+  from resolving too bright. The other channels hold the last sample.
+  Committing any object starts again from the first sample, which is the
+  image a frame without accumulation renders.
 - The frame calls `frameCompletionCallback` with
   `frameCompletionCallbackUserData` when a render finishes. The call comes
   from the device's render thread, before `anariFrameReady` reports the frame
-  as ready.
+  as ready. The callback can map arrays and query and map its frame, also
+  while the application waits in `anariFrameReady(ANARI_WAIT)`.
 
 ## Shaders
 
