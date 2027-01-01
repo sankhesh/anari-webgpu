@@ -1,6 +1,8 @@
 // Copyright 2026 Kitware, Inc.
 // SPDX-License-Identifier: Apache-2.0
 // Integration test: polygonal meshes (quad, cube, indexed mesh)
+#include "TestGpu.h"
+
 #include <anari/anari.h>
 #include <cassert>
 #include <cstdio>
@@ -24,6 +26,7 @@ static ANARIDevice createTestDevice()
   assert(lib);
   ANARIDevice dev = anariNewDevice(lib, "default");
   assert(dev);
+  skipWithoutGpu(dev);
   return dev;
 }
 static bool renderAndValidate(

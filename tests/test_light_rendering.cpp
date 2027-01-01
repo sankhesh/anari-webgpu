@@ -1,5 +1,7 @@
 // Copyright 2026 Kitware, Inc.
 // SPDX-License-Identifier: Apache-2.0
+#include "TestGpu.h"
+
 #include <anari/anari.h>
 #include <cassert>
 #include <cmath>
@@ -96,6 +98,7 @@ static Image render(ANARIDevice d, std::vector<ANARILight> lights,
   ANARIArray1D groupLightArr = nullptr, instArr = nullptr;
   if (!groupLights.empty())
   {
+    assert(offset);
     group = anariNewGroup(d);
     groupLightArr = anariNewArray1D(d, groupLights.data(), 0, 0, ANARI_LIGHT, groupLights.size());
     anariSetParameter(d, group, "light", ANARI_ARRAY1D, &groupLightArr);
@@ -272,6 +275,7 @@ int main()
   assert(lib);
   ANARIDevice d = anariNewDevice(lib, "default");
   assert(d);
+  skipWithoutGpu(d);
   test_directional_color(d);
   test_lights_add(d);
   test_point_falloff(d);

@@ -16,6 +16,12 @@ set(_library_path
   "${_library_path_variable}=path_list_prepend:$<TARGET_FILE_DIR:anari::anari>"
 )
 
+if(MSVC)
+  add_compile_options(/UNDEBUG)
+else()
+  add_compile_options(-UNDEBUG)
+endif()
+
 set(TEST_SOURCES
   test_object_lifecycle.cpp
   test_materials.cpp
@@ -43,6 +49,12 @@ foreach(test_src ${TEST_SOURCES})
   set_tests_properties(${test_name} PROPERTIES
     ENVIRONMENT "ANARI_WEBGPU_DISABLE=1"
     ENVIRONMENT_MODIFICATION "${_library_path}"
+  )
+  add_test(NAME ${test_name}_gpu COMMAND ${test_name})
+  set_tests_properties(${test_name}_gpu PROPERTIES
+    ENVIRONMENT "ANARI_WEBGPU_TEST_GPU=1"
+    ENVIRONMENT_MODIFICATION "${_library_path}"
+    SKIP_RETURN_CODE 77
   )
 endforeach()
 

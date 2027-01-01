@@ -1,5 +1,7 @@
 // Copyright 2026 Kitware, Inc.
 // SPDX-License-Identifier: Apache-2.0
+#include "TestGpu.h"
+
 #include <algorithm>
 #include <anari/anari.h>
 #include <cassert>
@@ -200,6 +202,7 @@ int main()
   assert(lib);
   ANARIDevice d = anariNewDevice(lib, "default");
   assert(d);
+  skipWithoutGpu(d);
   test_image1d_sampler(d);
   test_image3d_sampler(d);
   test_transform_sampler(d);

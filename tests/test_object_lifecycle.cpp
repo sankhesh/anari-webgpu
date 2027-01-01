@@ -3,6 +3,8 @@
 
 // Unit tests for Object base class lifecycle
 
+#include "TestGpu.h"
+
 #include <anari/anari.h>
 #include <cassert>
 #include <cstdio>
@@ -36,6 +38,7 @@ static ANARIDevice createTestDevice()
   assert(lib && "Failed to load webgpu library");
   ANARIDevice dev = anariNewDevice(lib, "default");
   assert(dev && "Failed to create device");
+  skipWithoutGpu(dev);
   return dev;
 }
 

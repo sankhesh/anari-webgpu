@@ -1,5 +1,7 @@
 // Copyright 2026 Kitware, Inc.
 // SPDX-License-Identifier: Apache-2.0
+#include "TestGpu.h"
+
 #include <anari/anari.h>
 #include <cassert>
 #include <cmath>
@@ -44,6 +46,7 @@ static TestScene createBasicTriangleScene(int w, int h,
   assert(lib);
   s.device = anariNewDevice(lib, "default");
   assert(s.device);
+  skipWithoutGpu(s.device);
   float vertices[] = { -0.5f, -0.5f, -2.0f, 0.5f, -0.5f, -2.0f, 0.0f, 0.5f, -2.0f };
   float colors[] = { 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1 };
   float normals[] = { 0, 0, 1, 0, 0, 1, 0, 0, 1 };

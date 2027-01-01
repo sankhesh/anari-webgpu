@@ -1,6 +1,8 @@
 // Copyright 2026 Kitware, Inc.
 // SPDX-License-Identifier: Apache-2.0
 // Integration test: PBR material rendering
+#include "TestGpu.h"
+
 #include <anari/anari.h>
 #include <cassert>
 #include <cstdint>
@@ -24,6 +26,7 @@ static ANARIDevice createTestDevice()
   assert(lib);
   ANARIDevice dev = anariNewDevice(lib, "default");
   assert(dev);
+  skipWithoutGpu(dev);
   return dev;
 }
 static void test_pbr_roughness_sweep()

@@ -3,6 +3,8 @@
 
 // Unit tests for material parameter handling
 
+#include "TestGpu.h"
+
 #include <anari/anari.h>
 #include <cassert>
 #include <cmath>
@@ -29,6 +31,7 @@ static ANARIDevice createTestDevice()
   assert(lib);
   ANARIDevice dev = anariNewDevice(lib, "default");
   assert(dev);
+  skipWithoutGpu(dev);
   return dev;
 }
 

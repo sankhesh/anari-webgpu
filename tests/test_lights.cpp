@@ -3,6 +3,8 @@
 
 // Unit tests for light objects and multi-light scenes
 
+#include "TestGpu.h"
+
 #include <anari/anari.h>
 #include <cassert>
 #include <cstdio>
@@ -28,6 +30,7 @@ static ANARIDevice createTestDevice()
   assert(lib);
   ANARIDevice dev = anariNewDevice(lib, "default");
   assert(dev);
+  skipWithoutGpu(dev);
   return dev;
 }
 
