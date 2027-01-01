@@ -332,7 +332,9 @@ void WebGPUDevice::initWebGPU()
   }
 
 #if defined(__EMSCRIPTEN__)
-  if (!EM_ASM_INT({ return typeof navigator != = 'undefined' && !!navigator.gpu; }))
+  // clang-format off
+  if (!EM_ASM_INT({ return typeof navigator !== 'undefined' && !!navigator.gpu; }))
+  // clang-format on
   {
     reportMessage(ANARI_SEVERITY_WARNING,
       "WebGPU is not available in this browser. "

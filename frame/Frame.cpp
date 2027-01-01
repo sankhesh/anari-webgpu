@@ -101,7 +101,7 @@ void Frame::finalize()
   if (!m_world)
     reportMessage(ANARI_SEVERITY_WARNING, "missing required parameter 'world' on frame");
 
-  const auto numPixels = m_size.x * m_size.y;
+  const size_t numPixels = size_t(m_size.x) * m_size.y;
   m_perPixelBytes = 4 * (m_colorType == ANARI_FLOAT32_VEC4 ? 4 : 1);
   m_pixelBuffer.resize(numPixels * m_perPixelBytes);
   m_depthBuffer.resize(m_depthType == ANARI_FLOAT32 ? numPixels : 0);

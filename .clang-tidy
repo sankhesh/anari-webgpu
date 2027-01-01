@@ -4,7 +4,8 @@
 # The bugprone checks left out flag what the ANARI and WebGPU C APIs require: parameters passed
 # as void*, structs that start zeroed, and helium's deviceState() overloads. They also flag
 # property tables with equal branches, ray marches that step a float, and helpers that return
-# one of their reference arguments.
+# one of their reference arguments. The analyzer's NewDelete check reports helium's intrusive
+# reference counts as uses after free.
 Checks: >
   -*,
   bugprone-*,
@@ -21,6 +22,7 @@ Checks: >
   -bugprone-signed-bitwise,
   -bugprone-throwing-static-initialization,
   clang-analyzer-*,
+  -clang-analyzer-cplusplus.NewDelete,
   -clang-analyzer-optin.performance.Padding,
   misc-definitions-in-headers,
   misc-misplaced-const,
