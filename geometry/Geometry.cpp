@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "Geometry.h"
+
+#include "spatial_field/SpatialField.h"
 // std
 #include <algorithm>
 #include <iterator>
@@ -28,7 +30,14 @@ Geometry* Geometry::createInstance(std::string_view subtype, WebGPUDeviceGlobalS
     return new RoundGeometry(s, SHAPE_CONE);
   if (subtype == "curve")
     return new RoundGeometry(s, SHAPE_CURVE);
+  if (subtype == "isosurface")
+    return new IsosurfaceGeometry(s);
   return (Geometry*)new UnknownObject(ANARI_GEOMETRY, s);
+}
+
+uint32_t Geometry::shadedPrimitive(uint32_t index) const
+{
+  return index;
 }
 
 uint32_t Geometry::primitiveId(uint32_t primitive) const
@@ -202,6 +211,250 @@ CacheKey TriangleGeometry::attributeKey(const std::string& name) const
     key.addData(m_primitive_attributes[i].ptr);
   }
   return key;
+}
+
+// IsosurfaceGeometry /////////////////////////////////////////////////////////
+
+IsosurfaceGeometry::IsosurfaceGeometry(WebGPUDeviceGlobalState* s)
+  : TriangleGeometry(s)
+{
+}
+
+void IsosurfaceGeometry::commitParameters()
+{
+  m_field = getParamObject<Object>("field");
+  m_isovalues.clear();
+  if (auto* values = getParamObject<Array1D>("isovalue"))
+  {
+    for (size_t i = 0; i < values->totalSize(); i++)
+      m_isovalues.push_back(readAsAttributeValueFlat(values->begin(), values->elementType(), i).x);
+  }
+  else if (hasParam("isovalue", ANARI_FLOAT32))
+  {
+    m_isovalues.push_back(getParam<float>("isovalue", 0.f));
+  }
+  for (int i = 0; i < 5; i++)
+    m_isovalue_attributes[i] =
+      getParamObject<Array1D>(std::string("primitive.") + kAttributeNames[i]);
+  m_primitive_id = getParamObject<Array1D>("primitive.id");
+
+  if (!field())
+    reportMessage(ANARI_SEVERITY_WARNING, "missing or unknown 'field' on isosurface geometry");
+  if (m_isovalues.empty())
+    reportMessage(ANARI_SEVERITY_WARNING, "missing 'isovalue' on isosurface geometry");
+}
+
+const StructuredRegularField* IsosurfaceGeometry::field() const
+{
+  return dynamic_cast<const StructuredRegularField*>(m_field.ptr);
+}
+
+bool IsosurfaceGeometry::isValid() const
+{
+  return field() && field()->isValid() && !m_isovalues.empty();
+}
+
+CacheKey IsosurfaceGeometry::shapeKey() const
+{
+  CacheKey key;
+  key.addCommit(this);
+  if (field())
+    key.add(field()->lastFinalized());
+  return key;
+}
+
+CacheKey IsosurfaceGeometry::attributeKey(const std::string& name) const
+{
+  CacheKey key = shapeKey();
+  const int i = attributeIndex(name);
+  if (i >= 0)
+    key.addData(m_isovalue_attributes[i].ptr);
+  return key;
+}
+
+// Each cell of the field is cut into six tetrahedra around its diagonal, and the surface is
+// the part of each tetrahedron where the field, interpolated along its edges, has the value.
+void IsosurfaceGeometry::tessellate() const
+{
+  const CacheKey key = shapeKey();
+  if (key == m_meshKey)
+    return;
+  m_meshKey = key;
+  m_positions.clear();
+  m_normals.clear();
+  m_isovalueOf.clear();
+  if (!isValid())
+    return;
+
+  const StructuredRegularField& f = *field();
+  const uint3 dims = f.dims();
+  const std::vector<float>& values = f.values();
+  const float3 origin = f.origin(), spacing = f.spacing();
+  auto valueAt = [&](uint3 p) { return values[(size_t(p.z) * dims.y + p.y) * dims.x + p.x]; };
+  auto gradientAt = [&](uint3 p)
+  {
+    float3 g(0.f);
+    for (int a = 0; a < 3; a++)
+    {
+      uint3 lower = p, upper = p;
+      if (p[a] > 0)
+        lower[a]--;
+      if (p[a] + 1 < dims[a])
+        upper[a]++;
+      if (upper[a] != lower[a])
+        g[a] = (valueAt(upper) - valueAt(lower)) / (float(upper[a] - lower[a]) * spacing[a]);
+    }
+    return g;
+  };
+  static const int kTetrahedra[6][4] = { { 0, 1, 3, 7 }, { 0, 1, 5, 7 }, { 0, 2, 3, 7 },
+    { 0, 2, 6, 7 }, { 0, 4, 5, 7 }, { 0, 4, 6, 7 } };
+
+  struct Corner
+  {
+    float3 position;
+    float3 gradient;
+    float value;
+  };
+  auto emit = [&](
+                const Corner& a, const Corner& b, float isovalue, float3& position, float3& normal)
+  {
+    const float t = (isovalue - a.value) / (b.value - a.value);
+    position = linalg::lerp(a.position, b.position, t);
+    const float3 gradient = linalg::lerp(a.gradient, b.gradient, t);
+    const float length = linalg::length(gradient);
+    normal = length > 0.f ? -gradient / length : float3(0.f, 0.f, 1.f);
+  };
+  auto triangle = [&](const float3 p[3], const float3 n[3], uint32_t index)
+  {
+    // The front of a triangle is where the field is lower.
+    const float3 face = linalg::cross(p[1] - p[0], p[2] - p[0]);
+    const bool flip = linalg::dot(face, n[0] + n[1] + n[2]) < 0.f;
+    for (int k = 0; k < 3; k++)
+    {
+      const int v = flip ? 2 - k : k;
+      m_positions.insert(m_positions.end(), { p[v].x, p[v].y, p[v].z });
+      m_normals.insert(m_normals.end(), { n[v].x, n[v].y, n[v].z });
+    }
+    m_isovalueOf.push_back(index);
+  };
+
+  for (uint32_t index = 0; index < m_isovalues.size(); index++)
+  {
+    const float isovalue = m_isovalues[index];
+    for (uint32_t z = 0; z + 1 < dims.z; z++)
+    {
+      for (uint32_t y = 0; y + 1 < dims.y; y++)
+      {
+        for (uint32_t x = 0; x + 1 < dims.x; x++)
+        {
+          Corner corners[8];
+          bool below = false, above = false;
+          for (uint32_t c = 0; c < 8; c++)
+          {
+            const uint3 p(x + (c & 1u), y + ((c >> 1) & 1u), z + ((c >> 2) & 1u));
+            corners[c].value = valueAt(p);
+            below = below || corners[c].value < isovalue;
+            above = above || corners[c].value >= isovalue;
+          }
+          if (!below || !above)
+            continue;
+          for (uint32_t c = 0; c < 8; c++)
+          {
+            const uint3 p(x + (c & 1u), y + ((c >> 1) & 1u), z + ((c >> 2) & 1u));
+            corners[c].position = origin + float3(p) * spacing;
+            corners[c].gradient = gradientAt(p);
+          }
+          for (const auto& tetrahedron : kTetrahedra)
+          {
+            int inside[4], outside[4], numInside = 0, numOutside = 0;
+            for (int v : tetrahedron)
+            {
+              if (corners[v].value < isovalue)
+                inside[numInside++] = v;
+              else
+                outside[numOutside++] = v;
+            }
+            if (numInside == 0 || numOutside == 0)
+              continue;
+            float3 p[4], n[4];
+            if (numInside == 2)
+            {
+              emit(corners[inside[0]], corners[outside[0]], isovalue, p[0], n[0]);
+              emit(corners[inside[0]], corners[outside[1]], isovalue, p[1], n[1]);
+              emit(corners[inside[1]], corners[outside[1]], isovalue, p[2], n[2]);
+              emit(corners[inside[1]], corners[outside[0]], isovalue, p[3], n[3]);
+              triangle(p, n, index);
+              const float3 p2[3] = { p[0], p[2], p[3] }, n2[3] = { n[0], n[2], n[3] };
+              triangle(p2, n2, index);
+              continue;
+            }
+            const int* lone = numInside == 1 ? inside : outside;
+            const int* others = numInside == 1 ? outside : inside;
+            for (int k = 0; k < 3; k++)
+              emit(corners[lone[0]], corners[others[k]], isovalue, p[k], n[k]);
+            triangle(p, n, index);
+          }
+        }
+      }
+    }
+  }
+}
+
+const float* IsosurfaceGeometry::vertexPositions() const
+{
+  tessellate();
+  return m_positions.data();
+}
+
+uint32_t IsosurfaceGeometry::numVertices() const
+{
+  tessellate();
+  return uint32_t(m_positions.size() / 3);
+}
+
+const float* IsosurfaceGeometry::vertexNormals() const
+{
+  tessellate();
+  return m_normals.data();
+}
+
+std::vector<uint32_t> IsosurfaceGeometry::triangleIndices() const
+{
+  std::vector<uint32_t> indices(numVertices());
+  for (uint32_t i = 0; i < indices.size(); i++)
+    indices[i] = i;
+  return indices;
+}
+
+uint32_t IsosurfaceGeometry::numPrimitives() const
+{
+  tessellate();
+  return uint32_t(m_isovalueOf.size());
+}
+
+uint32_t IsosurfaceGeometry::primitiveOf(uint32_t triangle) const
+{
+  tessellate();
+  return triangle < m_isovalueOf.size() ? m_isovalueOf[triangle] : 0;
+}
+
+uint32_t IsosurfaceGeometry::shadedPrimitive(uint32_t index) const
+{
+  return primitiveOf(index);
+}
+
+std::vector<float4> IsosurfaceGeometry::attribute(const std::string& name, bool& perPrimitive) const
+{
+  tessellate();
+  perPrimitive = true;
+  const int i = attributeIndex(name);
+  std::vector<float4> perTriangle(m_isovalueOf.size(), DEFAULT_ATTRIBUTE_VALUE);
+  if (i < 0 || !m_isovalue_attributes[i])
+    return perTriangle;
+  const std::vector<float4> values = readColors(m_isovalue_attributes[i].ptr, m_isovalues.size());
+  for (size_t t = 0; t < perTriangle.size(); t++)
+    perTriangle[t] = values[m_isovalueOf[t]];
+  return perTriangle;
 }
 
 QuadGeometry::QuadGeometry(WebGPUDeviceGlobalState* s)

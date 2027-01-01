@@ -162,9 +162,7 @@ bool setupTriangle(uint triIdx, out Triangle r)
                                  projectVertex(hookBlock.hooks, c2, mul(params.mvp, c2.positionMC)),
                                  params.width, params.height, r.t))
         return false;
-    if (params.hasNormals != 0u)
-        r.faceNormal = normalize((r.v0.normal + r.v1.normal + r.v2.normal) / 3.f);
-    else
+    if (params.hasNormals == 0u)
         r.faceNormal = normalize(cross(r.v1.position - r.v0.position, r.v2.position - r.v0.position));
     return true;
 }
@@ -173,7 +171,9 @@ FragmentContext rasterFragment(Triangle r, float3 w, int px, int py, float depth
 {
     FragmentContext f = FragmentContext();
     f.positionVC  = float4(r.v0.position*w.x + r.v1.position*w.y + r.v2.position*w.z, 1.f);
-    f.normalVC    = r.faceNormal;
+    f.normalVC    = params.hasNormals != 0u
+        ? normalize(r.v0.normal*w.x + r.v1.normal*w.y + r.v2.normal*w.z)
+        : r.faceNormal;
     f.uv          = r.v0.uv*w.x + r.v1.uv*w.y + r.v2.uv*w.z;
     f.fragCoord   = float4(float(px) + 0.5f, float(py) + 0.5f, depth, 1.f);
     f.depth       = depth;
@@ -239,6 +239,8 @@ struct RasterSource : ISurfaceSource
         s.position = mul(params.modelView, float4(f.positionVC.xyz, 1.f)).xyz;
         s.normal   = normalize(mul(params.normalMatrix, float4(f.normalVC, 0.f)).xyz);
         s.viewDir  = params.parallel != 0u ? float3(0.f, 0.f, 1.f) : normalize(-s.position);
+        if (params.hasNormals == 2u && dot(s.normal, s.viewDir) < 0.f)
+            s.normal = -s.normal;
         s.camera.shadingToClip = params.projection;
         s.camera.parallel      = params.parallel != 0u;
         return s;

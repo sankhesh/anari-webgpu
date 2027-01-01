@@ -29,6 +29,8 @@ struct Geometry : public Object
   static Geometry* createInstance(std::string_view subtype, WebGPUDeviceGlobalState* s);
 
   uint32_t primitiveId(uint32_t primitive) const;
+  // The primitive that a primitive index from the shaders belongs to.
+  virtual uint32_t shadedPrimitive(uint32_t index) const;
   GeometryBuffers& buffers() const;
 
 protected:
@@ -44,17 +46,17 @@ struct TriangleGeometry : public Geometry
   void commitParameters() override;
   bool isValid() const override;
 
-  const float* vertexPositions() const;
-  uint32_t numVertices() const;
-  std::vector<float4> attribute(const std::string& name, bool& perPrimitive) const;
-  const float* vertexNormals() const;
-  std::vector<uint32_t> triangleIndices() const;
-  uint32_t numPrimitives() const;
+  virtual const float* vertexPositions() const;
+  virtual uint32_t numVertices() const;
+  virtual std::vector<float4> attribute(const std::string& name, bool& perPrimitive) const;
+  virtual const float* vertexNormals() const;
+  virtual std::vector<uint32_t> triangleIndices() const;
+  virtual uint32_t numPrimitives() const;
   uint32_t numTriangles() const;
-  uint32_t primitiveOf(uint32_t triangle) const;
+  virtual uint32_t primitiveOf(uint32_t triangle) const;
   bool quads() const;
-  CacheKey shapeKey() const;
-  CacheKey attributeKey(const std::string& name) const;
+  virtual CacheKey shapeKey() const;
+  virtual CacheKey attributeKey(const std::string& name) const;
 
 private:
   uint32_t m_corners{ 3 };
@@ -68,6 +70,40 @@ private:
 struct QuadGeometry : public TriangleGeometry
 {
   QuadGeometry(WebGPUDeviceGlobalState* s);
+};
+
+struct StructuredRegularField;
+
+// The surfaces of a spatial field at a list of values, as triangles that are made again when the
+// geometry or its field changes. A primitive is the surface of one value.
+struct IsosurfaceGeometry : public TriangleGeometry
+{
+  IsosurfaceGeometry(WebGPUDeviceGlobalState* s);
+  void commitParameters() override;
+  bool isValid() const override;
+
+  const float* vertexPositions() const override;
+  uint32_t numVertices() const override;
+  std::vector<float4> attribute(const std::string& name, bool& perPrimitive) const override;
+  const float* vertexNormals() const override;
+  std::vector<uint32_t> triangleIndices() const override;
+  uint32_t numPrimitives() const override;
+  uint32_t primitiveOf(uint32_t triangle) const override;
+  uint32_t shadedPrimitive(uint32_t index) const override;
+  CacheKey shapeKey() const override;
+  CacheKey attributeKey(const std::string& name) const override;
+
+private:
+  const StructuredRegularField* field() const;
+  void tessellate() const;
+
+  helium::IntrusivePtr<Object> m_field;
+  std::vector<float> m_isovalues;
+  helium::IntrusivePtr<Array1D> m_isovalue_attributes[5];
+  mutable CacheKey m_meshKey;
+  mutable std::vector<float> m_positions;
+  mutable std::vector<float> m_normals;
+  mutable std::vector<uint32_t> m_isovalueOf;
 };
 
 enum GeometryShape : uint32_t

@@ -104,14 +104,23 @@ void Frame::finalize()
   if (!m_world)
     reportMessage(ANARI_SEVERITY_WARNING, "missing required parameter 'world' on frame");
 
-  const size_t numPixels = size_t(m_size.x) * m_size.y;
   m_perPixelBytes = 4 * (m_colorType == ANARI_FLOAT32_VEC4 ? 4 : 1);
-  m_pixelBuffer.resize(numPixels * m_perPixelBytes);
-  m_color.resize(numPixels);
+  m_pixelBuffer.resize(size_t(m_size.x) * m_size.y * m_perPixelBytes);
   m_accumulation.clear();
   m_accumulatedSamples = 0;
   m_backgroundKey = CacheKey();
   m_background.clear();
+  resizeBuffers();
+
+  m_valid = m_renderer && m_camera && m_camera->isValid() && m_world && m_world->isValid();
+
+  releaseFrameBuffers();
+}
+
+void Frame::resizeBuffers()
+{
+  const size_t numPixels = size_t(m_size.x) * m_size.y;
+  m_color.resize(numPixels);
   m_depthBuffer.resize(m_depthType == ANARI_FLOAT32 ? numPixels : 0);
   m_zBuffer.resize(numPixels);
   m_primIdBuffer.resize(m_primIdType == ANARI_UINT32 ? numPixels : 0);
@@ -125,10 +134,6 @@ void Frame::finalize()
     (m_albedoType == ANARI_FLOAT32_VEC3                                                ? 12
         : m_albedoType == ANARI_UFIXED8_VEC3 || m_albedoType == ANARI_UFIXED8_RGB_SRGB ? 3
                                                                                        : 0));
-
-  m_valid = m_renderer && m_camera && m_camera->isValid() && m_world && m_world->isValid();
-
-  releaseFrameBuffers();
 }
 
 // ---------------------------------------------------------------------------
@@ -1027,6 +1032,8 @@ static mat4 projectionOf(const Camera& camera, float aspect)
 Frame::View Frame::currentView() const
 {
   View v;
+  if (dynamic_cast<const OmnidirectionalCamera*>(m_camera.ptr))
+    return v;
   v.view = m_camera->viewMatrix();
   v.projection = projectionOf(*m_camera, float(m_size.x) / float(m_size.y));
   v.eye = m_camera->position();
@@ -1117,6 +1124,7 @@ const std::vector<float4>* Frame::backgroundPixels()
     {
       m_backgroundKey = key;
       m_background.resize(m_color.size());
+      const auto* omnidirectional = dynamic_cast<const OmnidirectionalCamera*>(m_camera.ptr);
       const View v = currentView();
       const mat4 clipToHdri =
         linalg::mul(worldToHdri, linalg::inverse(linalg::mul(v.projection, v.view)));
@@ -1131,8 +1139,12 @@ const std::vector<float4>* Frame::backgroundPixels()
         {
           const float2 ndc((float(x) + 0.5f) / float(m_size.x) * 2.f - 1.f,
             1.f - (float(y) + 0.5f) / float(m_size.y) * 2.f);
-          const float3 d = linalg::normalize(along(ndc, 1.f) - along(ndc, 0.f));
-          m_background[size_t(y) * m_size.x + x] = float4(hdri->radianceAlong(d), 1.f);
+          const float3 d = omnidirectional
+            ? linalg::mul(worldToHdri, float4(omnidirectional->directionAt(ndc * 0.5f + 0.5f), 0.f))
+                .xyz()
+            : along(ndc, 1.f) - along(ndc, 0.f);
+          m_background[size_t(y) * m_size.x + x] =
+            float4(hdri->radianceAlong(linalg::normalize(d)), 1.f);
         }
       }
       m_backgroundBuf.release();
@@ -1258,24 +1270,44 @@ void Frame::renderFrame()
 void Frame::render()
 {
   auto start = std::chrono::steady_clock::now();
-  auto* state = deviceState();
   m_uploadedBytes = 0;
-  uint32_t sample = 0;
-  const std::vector<float4>* backgroundImage = nullptr;
 
-  if (!m_valid || !m_world || m_size.x == 0 || m_size.y == 0)
-    goto done;
-
-  m_view = currentView();
-  sample = beginAccumulation();
-  if (sample > 0)
+  if (m_valid && m_world && m_size.x > 0 && m_size.y > 0)
   {
-    mat4 shift = linalg::identity;
-    shift[3][0] = (2.f * radicalInverse(sample, 2) - 1.f) / float(m_size.x);
-    shift[3][1] = (2.f * radicalInverse(sample, 3) - 1.f) / float(m_size.y);
-    m_view.projection = linalg::mul(shift, m_view.projection);
+    const uint32_t sample = beginAccumulation();
+    if (auto* omnidirectional = dynamic_cast<const OmnidirectionalCamera*>(m_camera.ptr))
+    {
+      renderOmnidirectional(*omnidirectional, sample);
+    }
+    else
+    {
+      m_view = currentView();
+      jitter(sample);
+      renderView(
+        m_renderer ? m_renderer->background() : float4(0.f, 0.f, 0.f, 1.f), backgroundPixels());
+    }
+    resolveColor(sample);
   }
-  backgroundImage = backgroundPixels();
+
+  auto end = std::chrono::steady_clock::now();
+  m_duration = std::chrono::duration<float>(end - start).count();
+}
+
+// Shifts the view within a pixel, by a different amount for each sample of an accumulation.
+void Frame::jitter(uint32_t sample)
+{
+  if (sample == 0)
+    return;
+  mat4 shift = linalg::identity;
+  shift[3][0] = (2.f * radicalInverse(sample, 2) - 1.f) / float(m_size.x);
+  shift[3][1] = (2.f * radicalInverse(sample, 3) - 1.f) / float(m_size.y);
+  m_view.projection = linalg::mul(shift, m_view.projection);
+}
+
+// Renders m_view into the frame's buffers, which are m_size large.
+void Frame::renderView(const float4& background, const std::vector<float4>* backgroundImage)
+{
+  auto* state = deviceState();
 
   if (state->wgpuDevice)
   {
@@ -1302,7 +1334,7 @@ void Frame::render()
       const uint64_t depthStorageBytes = numPixels * 4ULL * (m_peelBuffers ? 4 : 1);
       bool resolveBlended = false;
 
-      auto bgc = m_renderer ? m_renderer->background() : float4(0.f, 0.f, 0.f, 1.f);
+      const float4 bgc = background;
 
       WGPUCommandEncoderDescriptor ceDesc{};
       ceDesc.nextInChain = nullptr;
@@ -1410,6 +1442,7 @@ void Frame::render()
 
             const uint32_t count = geom->count;
             const bool norm = geom->normals.buffer != nullptr;
+            const bool twoSided = dynamic_cast<const IsosurfaceGeometry*>(surf->geometry());
             const bool col = surfColors.colors.buffer != nullptr;
             const bool perPrimitive = surfColors.perPrimitive;
             const ImageSampler* image =
@@ -1480,7 +1513,7 @@ void Frame::render()
               pu.width = m_size.x;
               pu.height = m_size.y;
               pu.numPrimitives = count;
-              pu.hasNormals = norm ? 1 : 0;
+              pu.hasNormals = norm ? (twoSided ? 2 : 1) : 0;
               pu.hasColors = col ? (perPrimitive ? 2 : 1) : 0;
               pu.alphaMode = static_cast<uint32_t>(pbrMat->alphaMode());
               pu.alphaCutoff = pbrMat->alphaCutoff();
@@ -1581,7 +1614,7 @@ void Frame::render()
               ru.width = m_size.x;
               ru.height = m_size.y;
               ru.numPrimitives = count;
-              ru.hasNormals = norm ? 1 : 0;
+              ru.hasNormals = norm ? (twoSided ? 2 : 1) : 0;
               ru.hasColors = col ? (perPrimitive ? 2 : 1) : 0;
               ru.alphaMode = matteMat ? static_cast<uint32_t>(matteMat->alphaMode()) : 0;
               ru.alphaCutoff = matteMat ? matteMat->alphaCutoff() : 0.5f;
@@ -1912,7 +1945,9 @@ void Frame::render()
               if ((aux & kAuxIds) && px[1] < draws.size())
               {
                 const DrawRecord& draw = draws[px[1]];
-                s.primId = draw.geometry ? draw.geometry->primitiveId(px[0]) : px[0];
+                s.primId = draw.geometry
+                  ? draw.geometry->primitiveId(draw.geometry->shadedPrimitive(px[0]))
+                  : px[0];
                 s.objId = draw.objectId;
                 s.instId = draw.instanceId;
               }
@@ -1927,29 +1962,113 @@ void Frame::render()
         }
         wgpuBufferUnmap(m_readbackBuffer);
       }
-      m_uploadedBytes = state->uploadedBytes - uploadedBefore;
+      m_uploadedBytes += state->uploadedBytes - uploadedBefore;
     }
     else
     {
-      softwareRender(backgroundImage);
+      softwareRender(background, backgroundImage);
     }
   }
   else
   {
-    softwareRender(backgroundImage);
+    softwareRender(background, backgroundImage);
   }
 
   depthToDistance();
-  resolveColor(sample);
-
-done:
-  auto end = std::chrono::steady_clock::now();
-  m_duration = std::chrono::duration<float>(end - start).count();
 }
 
-void Frame::softwareRender(const std::vector<float4>* backgroundImage)
+// Renders the six faces of a cube around the camera at a quarter of the frame's width, which
+// is the resolution of the frame along its equator, then looks every pixel up in them.
+void Frame::renderOmnidirectional(const OmnidirectionalCamera& camera, uint32_t sample)
 {
+  struct Face
+  {
+    std::vector<float4> color;
+    std::vector<float> depth;
+    std::vector<uint32_t> primId, objId, instId;
+    std::vector<uint8_t> normal, albedo;
+  };
+  auto swapBuffers = [&](Face& f)
+  {
+    m_color.swap(f.color);
+    m_depthBuffer.swap(f.depth);
+    m_primIdBuffer.swap(f.primId);
+    m_objIdBuffer.swap(f.objId);
+    m_instIdBuffer.swap(f.instId);
+    m_normalBuffer.swap(f.normal);
+    m_albedoBuffer.swap(f.albedo);
+  };
+
+  const uint2 size = m_size;
+  const uint32_t n = std::max({ 1u, (size.x + 3) / 4, (size.y + 1) / 2 });
+  Face output, faces[6];
+  swapBuffers(output);
+  m_size = uint2(n, n);
+  for (int i = 0; i < 6; i++)
+  {
+    resizeBuffers();
+    m_view.view = camera.faceView(i);
+    m_view.projection = linalg::identity;
+    m_view.projection[2] = { 0.f, 0.f, kFar / (kNear - kFar), -1.f };
+    m_view.projection[3] = { 0.f, 0.f, kFar * kNear / (kNear - kFar), 0.f };
+    m_view.eye = camera.position();
+    m_view.orthographic = false;
+    jitter(sample);
+    renderView(float4(0.f), nullptr);
+    swapBuffers(faces[i]);
+  }
+  m_size = size;
+  swapBuffers(output);
+  m_zBuffer.resize(size_t(size.x) * size.y);
+
+  const std::vector<float4>* backgroundImage = backgroundPixels();
   const float4 background = m_renderer ? m_renderer->background() : float4(0.f, 0.f, 0.f, 1.f);
+  const size_t normalBytes = m_normalBuffer.size() / m_color.size();
+  const size_t albedoBytes = m_albedoBuffer.size() / m_color.size();
+  for (uint32_t y = 0; y < size.y; y++)
+  {
+    for (uint32_t x = 0; x < size.x; x++)
+    {
+      float2 at;
+      const Face& face =
+        faces[camera.faceAt(camera.directionAt(float2((float(x) + 0.5f) / float(size.x),
+                              (float(y) + 0.5f) / float(size.y))),
+          at)];
+      const float2 p = linalg::clamp(at * float(n) - 0.5f, float2(0.f), float2(float(n - 1)));
+      const uint2 p0(uint32_t(p.x), uint32_t(p.y));
+      const uint2 p1 = linalg::min(p0 + 1u, uint2(n - 1));
+      const float2 t = p - float2(p0);
+      auto texel = [&](uint32_t px, uint32_t py) { return face.color[size_t(py) * n + px]; };
+      const float4 color = linalg::lerp(linalg::lerp(texel(p0.x, p0.y), texel(p1.x, p0.y), t.x),
+        linalg::lerp(texel(p0.x, p1.y), texel(p1.x, p1.y), t.x), t.y);
+      const float4 behind =
+        backgroundImage ? (*backgroundImage)[size_t(size.y - 1 - y) * size.x + x] : background;
+
+      const size_t out = size_t(y) * size.x + x;
+      const uint2 nearest = linalg::min(uint2(at * float(n)), uint2(n - 1));
+      const size_t in = size_t(nearest.y) * n + nearest.x;
+      m_color[out] =
+        float4(color.xyz() + (1.f - color.w) * behind.xyz(), color.w + (1.f - color.w) * behind.w);
+      if (!m_depthBuffer.empty())
+        m_depthBuffer[out] = face.depth[in];
+      if (!m_primIdBuffer.empty())
+        m_primIdBuffer[out] = face.primId[in];
+      if (!m_objIdBuffer.empty())
+        m_objIdBuffer[out] = face.objId[in];
+      if (!m_instIdBuffer.empty())
+        m_instIdBuffer[out] = face.instId[in];
+      if (normalBytes)
+        std::memcpy(
+          &m_normalBuffer[out * normalBytes], &face.normal[in * normalBytes], normalBytes);
+      if (albedoBytes)
+        std::memcpy(
+          &m_albedoBuffer[out * albedoBytes], &face.albedo[in * albedoBytes], albedoBytes);
+    }
+  }
+}
+
+void Frame::softwareRender(const float4& background, const std::vector<float4>* backgroundImage)
+{
   for (uint32_t y = 0; y < m_size.y; y++)
     for (uint32_t x = 0; x < m_size.x; x++)
       writeSample(x, y,
@@ -2416,6 +2535,7 @@ void Frame::softwareRasterize()
       const std::vector<float4> texcoords = geom->attribute("attribute0", perPrimitiveUV);
       const std::vector<uint32_t> indices = geom->triangleIndices();
       const bool quads = geom->quads();
+      const bool twoSided = dynamic_cast<const IsosurfaceGeometry*>(geom);
       uint32_t numTris = geom->numTriangles();
 
       for (uint32_t t = 0; t < numTris; t++)
@@ -2513,6 +2633,8 @@ void Frame::softwareRasterize()
               uv += w1 * w2 * uvCorner;
             float3 N = linalg::normalize(n0 * w0 + n1 * w1 + n2 * w2);
             const float3 P = v0 * w0 + v1 * w1 + v2 * w2;
+            if (twoSided && linalg::dot(N, parallel ? float3(0.f, 0.f, 1.f) : -P) < 0.f)
+              N = -N;
             const float4 attr = c0 * w0 + c1 * w1 + c2 * w2 + w1 * w2 * cCorner;
 
             float4 fragColor;

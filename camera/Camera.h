@@ -47,6 +47,23 @@ private:
   std::optional<float> m_aspect;
 };
 
+// Sees every direction around its position, laid out as a longitude and latitude image whose
+// center is 'direction'. A frame renders it as the six faces of a cube.
+struct OmnidirectionalCamera : public Camera
+{
+  OmnidirectionalCamera(WebGPUDeviceGlobalState* s);
+  bool isValid() const override;
+
+  // The direction seen at a point of the image, which spans [0, 1] from its lower left corner.
+  float3 directionAt(float2 image) const;
+  mat4 faceView(int face) const;
+  // The face that shows a direction, and where on it, in [0, 1] from its lower left corner.
+  int faceAt(float3 direction, float2& at) const;
+
+private:
+  void axes(float3& forward, float3& right, float3& up) const;
+};
+
 struct OrthographicCamera : public Camera
 {
   OrthographicCamera(WebGPUDeviceGlobalState* s);

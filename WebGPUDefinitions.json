@@ -5,6 +5,7 @@
     "dependencies": [
       "anari_core_1_0",
       "anari_core_objects_base_1_0",
+      "khr_camera_omnidirectional",
       "khr_camera_orthographic",
       "khr_camera_perspective",
       "khr_frame_accumulation",
@@ -18,6 +19,7 @@
       "khr_geometry_cone",
       "khr_geometry_curve",
       "khr_geometry_cylinder",
+      "khr_geometry_isosurface",
       "khr_geometry_sphere",
       "khr_geometry_triangle",
       "khr_instance_transform",

@@ -38,8 +38,8 @@ Website, gallery and live renders: <https://sankhesh.github.io/anari-webgpu/>
 
 | Object         | Subtypes                                                  |
 |----------------|-----------------------------------------------------------|
-| Camera         | `perspective`, `orthographic`                             |
-| Geometry       | `triangle`, `quad`, `sphere`, `cylinder`, `cone`, `curve` |
+| Camera         | `perspective`, `orthographic`, `omnidirectional`          |
+| Geometry       | `triangle`, `quad`, `sphere`, `cylinder`, `cone`, `curve`, `isosurface` |
 | Material       | `matte`, `physicallyBased`                                |
 | Sampler        | `image1D`, `image2D`, `image3D`, `primitive`, `transform` |
 | Light          | `directional`, `point`, `spot`, `quad`, `ring`, `hdri`    |
@@ -322,6 +322,23 @@ Besides `channel.color` and `channel.depth`, a frame can map:
 
 The color pass writes them next to the color into one extra per-pixel buffer,
 which is sized to the frame only when it asks for one of these channels.
+
+## Isosurfaces and the omnidirectional camera
+
+An `isosurface` geometry is turned into triangles on the host: each cell of
+its field is cut into six tetrahedra, and the surface runs through the
+tetrahedra whose corners lie on both sides of the value. The triangles take
+their normals from the field's gradient, are lit from both sides, and are made
+again only when the geometry or its field changes. A primitive is the surface
+of one value, so `primitive.color`, the other primitive attributes and
+`primitive.id` have one entry per `isovalue`.
+
+An `omnidirectional` camera renders the six faces of a cube around its
+position, each at a quarter of the frame's width, and looks every pixel of the
+frame up in them. The middle of the image is the camera's `direction`, the
+image runs to the right and up from there, and its top row is straight `up`.
+A frame with this camera takes about six times as long as one with a
+perspective camera.
 
 ## Frame and renderer features
 

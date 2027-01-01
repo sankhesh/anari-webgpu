@@ -26,6 +26,10 @@ started are in the Git history.
   32 lights.
 - `KHR_LIGHT_HDRI`: an environment that lights surfaces diffusely and shows
   behind them.
+- `KHR_GEOMETRY_ISOSURFACE`: the surfaces of a spatial field at a list of
+  values.
+- `KHR_CAMERA_OMNIDIRECTIONAL`: a camera that sees every direction, as a
+  longitude and latitude image.
 
 ### Changed
 
@@ -40,6 +44,10 @@ started are in the Git history.
   alpha of the color.
 - The opacity of `matte` is always multiplied by the alpha of its color. The
   software renderer did that only when the color came from a sampler.
+- The GPU renderer interpolates `vertex.normal` across a triangle with a
+  `matte` material, as it did for `physicallyBased` and as the software
+  renderer does. It used to shade the triangle with the average of its three
+  normals.
 
 - Configure stops when it finds no WebGPU implementation. The build without
   one had not compiled since the device moved to the current WebGPU API, and

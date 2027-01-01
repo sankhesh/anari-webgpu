@@ -253,6 +253,8 @@ struct PBRSource : ISurfaceSource
         s.position = mul(params.modelView, float4(f.positionVC.xyz, 1.f)).xyz;
         s.normal   = normalize(mul(params.normalMatrix, float4(f.normalVC, 0.f)).xyz);
         s.viewDir  = params.parallel != 0u ? float3(0.f, 0.f, 1.f) : normalize(-s.position);
+        if (params.hasNormals == 2u && dot(s.normal, s.viewDir) < 0.f)
+            s.normal = -s.normal;
         s.camera.shadingToClip = params.projection;
         s.camera.parallel      = params.parallel != 0u;
         s.host.metallic  = params.metallicRoughness.x;

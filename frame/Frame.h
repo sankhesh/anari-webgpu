@@ -93,20 +93,24 @@ private:
 
   struct View
   {
-    mat4 view;
-    mat4 projection;
-    float3 eye;
+    mat4 view{ linalg::identity };
+    mat4 projection{ linalg::identity };
+    float3 eye{ 0.f, 0.f, 0.f };
     bool orthographic{ false };
   };
 
   void render();
+  void renderView(const float4& background, const std::vector<float4>* backgroundImage);
+  void renderOmnidirectional(const OmnidirectionalCamera& camera, uint32_t sample);
+  void resizeBuffers();
+  void jitter(uint32_t sample);
   void waitOnOutstandingWorkIfNeeded();
   View currentView() const;
   uint32_t beginAccumulation();
   void resolveColor(uint32_t sample);
   const std::vector<float4>* backgroundPixels();
   void depthToDistance();
-  void softwareRender(const std::vector<float4>* backgroundImage);
+  void softwareRender(const float4& background, const std::vector<float4>* backgroundImage);
   void softwareRasterize();
   void softwareBlend();
   void softwareRaymarchVolume();

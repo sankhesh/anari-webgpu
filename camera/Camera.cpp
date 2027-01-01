@@ -20,6 +20,8 @@ Camera* Camera::createInstance(std::string_view type, WebGPUDeviceGlobalState* s
     return new PerspectiveCamera(s);
   if (type == "orthographic")
     return new OrthographicCamera(s);
+  if (type == "omnidirectional")
+    return new OmnidirectionalCamera(s);
   return (Camera*)new UnknownObject(ANARI_CAMERA, s);
 }
 
@@ -126,6 +128,83 @@ mat4 PerspectiveCamera::projectionMatrix(float frameAspect, float near, float fa
 bool PerspectiveCamera::isValid() const
 {
   return true;
+}
+
+// OmnidirectionalCamera //////////////////////////////////////////////////////
+
+OmnidirectionalCamera::OmnidirectionalCamera(WebGPUDeviceGlobalState* s)
+  : Camera(s)
+{
+}
+
+bool OmnidirectionalCamera::isValid() const
+{
+  return linalg::length(linalg::cross(m_direction, m_up)) > 0.f;
+}
+
+void OmnidirectionalCamera::axes(float3& forward, float3& right, float3& up) const
+{
+  forward = linalg::normalize(m_direction);
+  right = linalg::normalize(linalg::cross(forward, m_up));
+  up = linalg::cross(right, forward);
+}
+
+float3 OmnidirectionalCamera::directionAt(float2 image) const
+{
+  float3 forward, right, up;
+  axes(forward, right, up);
+  const float2 at(m_imageRegion.x + image.x * (m_imageRegion.z - m_imageRegion.x),
+    m_imageRegion.y + image.y * (m_imageRegion.w - m_imageRegion.y));
+  const float longitude = (at.x - 0.5f) * 2.f * float(M_PI);
+  const float latitude = (at.y - 0.5f) * float(M_PI);
+  return std::cos(latitude) * (std::cos(longitude) * forward + std::sin(longitude) * right) +
+    std::sin(latitude) * up;
+}
+
+static void faceAxes(
+  int face, const float3& forward, const float3& right, const float3& up, float3& f, float3& u)
+{
+  const float3 fs[6] = { forward, -forward, right, -right, up, -up };
+  const float3 us[6] = { up, up, up, up, -forward, forward };
+  f = fs[face];
+  u = us[face];
+}
+
+mat4 OmnidirectionalCamera::faceView(int face) const
+{
+  float3 forward, right, up, f, u;
+  axes(forward, right, up);
+  faceAxes(face, forward, right, up, f, u);
+  const float3 s = linalg::cross(f, u);
+  mat4 view;
+  view[0] = { s.x, u.x, -f.x, 0.f };
+  view[1] = { s.y, u.y, -f.y, 0.f };
+  view[2] = { s.z, u.z, -f.z, 0.f };
+  view[3] = { -linalg::dot(s, m_position), -linalg::dot(u, m_position), linalg::dot(f, m_position),
+    1.f };
+  return view;
+}
+
+int OmnidirectionalCamera::faceAt(float3 direction, float2& at) const
+{
+  float3 forward, right, up, f, u;
+  axes(forward, right, up);
+  int face = 0;
+  float best = -1.f;
+  for (int i = 0; i < 6; i++)
+  {
+    faceAxes(i, forward, right, up, f, u);
+    const float along = linalg::dot(direction, f);
+    if (along > best)
+    {
+      best = along;
+      face = i;
+    }
+  }
+  faceAxes(face, forward, right, up, f, u);
+  const float3 s = linalg::cross(f, u);
+  at = float2(linalg::dot(direction, s), linalg::dot(direction, u)) / best * 0.5f + 0.5f;
+  return face;
 }
 
 // OrthographicCamera /////////////////////////////////////////////////////////
