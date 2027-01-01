@@ -17,7 +17,7 @@ struct Completion
 
 void onFrameCompletion(const void* user, ANARIDevice device, ANARIFrame frame)
 {
-  auto* completion = static_cast<Completion*>(const_cast<void*>(user));
+  auto* completion = const_cast<Completion*>(static_cast<const Completion*>(user));
   completion->calls++;
   completion->device = device;
   completion->frame = frame;
