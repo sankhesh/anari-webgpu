@@ -84,6 +84,7 @@ void testIsovalues(Device& d)
   anari::Material material = anari::newObject<anari::Material>(d, "matte");
   anari::setParameter(d, material, "color", "color");
   anari::commitParameters(d, material);
+  anari::retain(d, geometry);
   anari::Frame f = frame(d, world(d, { surface(d, geometry, material) }), orthographicCamera(d),
     renderer(d, float4(0.f, 0.f, 0.f, 1.f), 1.f));
   anari::setParameter(d, f, "channel.primitiveId", ANARI_UINT32);
