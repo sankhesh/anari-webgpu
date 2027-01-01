@@ -1,4 +1,4 @@
-CTS report: main-a63d939-channels-halcyon
+CTS report: main-1dd0ad3-channels-halcyon
   device: webgpu (default/default)
   5 cases: 5 passed, 0 failed, 0 skipped
   by category:

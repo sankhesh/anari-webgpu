@@ -1,82 +1,82 @@
-CTS report: main-a63d939-lights-halcyon
+CTS report: main-1dd0ad3-lights-halcyon
   device: webgpu (default/default)
-  43 cases: 14 passed, 0 failed, 29 skipped
+  43 cases: 38 passed, 5 failed, 0 skipped
   by category:
-    light         14 passed     0 failed    29 skipped
+    light         38 passed     5 failed     0 skipped
   all cases:
-    light/directional/0--0.242536--0.970143_0.5 [passed]  color(ssim=0.999902, psnr=52.1673)
+    light/directional/0--0.242536--0.970143_0.5 [passed]  color(ssim=0.954381, psnr=31.5456)
       Description: Checks directional light direction and irradiance.
-    light/directional/0--0.242536--0.970143_none [passed]  color(ssim=0.999983, psnr=56.9385)
+    light/directional/0--0.242536--0.970143_none [passed]  color(ssim=0.951052, psnr=28.8026)
       Description: Checks directional light direction and irradiance.
-    light/directional/0-0--0.970143_none [passed]  color(ssim=0.999993, psnr=59.9488)
+    light/directional/0-0--0.970143_none [passed]  color(ssim=0.950796, psnr=28.6693)
       Description: Checks directional light direction and irradiance.
-    light/hdri/0-1-0_none_none [skipped]  device is missing a required feature
+    light/hdri/0-1-0_none_none [failed]  color(ssim=0.836701, psnr=16.5772)
       Description: Checks HDRI light orientation and intensity scaling.
-    light/hdri/none_0--1-0_none [skipped]  device is missing a required feature
+    light/hdri/none_0--1-0_none [failed]  color(ssim=0.786846, psnr=15.9819)
       Description: Checks HDRI light orientation and intensity scaling.
-    light/hdri/none_none_0.4 [skipped]  device is missing a required feature
+    light/hdri/none_none_0.4 [failed]  color(ssim=0.795473, psnr=19.4561)
       Description: Checks HDRI light orientation and intensity scaling.
-    light/hdri/none_none_none [skipped]  device is missing a required feature
+    light/hdri/none_none_none [failed]  color(ssim=0.787304, psnr=15.9652)
       Description: Checks HDRI light orientation and intensity scaling.
-    light/point/0.5-0.5-10_0.6_none [passed]  color(ssim=0.869674, psnr=38.872)
+    light/point/0.5-0.5-10_0.6_none [passed]  color(ssim=0.859072, psnr=38.6384)
       Description: Checks point light position, intensity, and power.
-    light/point/0.5-0.5-10_none_0.4 [passed]  color(ssim=0.928708, psnr=48.4875)
+    light/point/0.5-0.5-10_none_0.4 [passed]  color(ssim=0.926053, psnr=48.4288)
       Description: Checks point light position, intensity, and power.
-    light/point/0.5-0.5-10_none_none [passed]  color(ssim=0.878642, psnr=37.2362)
+    light/point/0.5-0.5-10_none_none [passed]  color(ssim=0.866976, psnr=36.9878)
       Description: Checks point light position, intensity, and power.
-    light/point/0.5-0.5-1_none_none [passed]  color(ssim=0.998058, psnr=45.1804)
+    light/point/0.5-0.5-1_none_none [passed]  color(ssim=0.956401, psnr=32.6849)
       Description: Checks point light position, intensity, and power.
-    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_0.6_none_none_both_none [skipped]  device is missing a required feature
+    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_0.6_none_none_both_none [passed]  color(ssim=0.984573, psnr=30.9496)
       Description: Checks quad light shape, emission, sidedness, and distribution.
-    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_0.4_none_both_none [skipped]  device is missing a required feature
+    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_0.4_none_both_none [passed]  color(ssim=0.985353, psnr=40.2993)
       Description: Checks quad light shape, emission, sidedness, and distribution.
-    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_none_0.2_both_none [skipped]  device is missing a required feature
+    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_none_0.2_both_none [passed]  color(ssim=0.98473, psnr=35.3195)
       Description: Checks quad light shape, emission, sidedness, and distribution.
-    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_none_none_back_none [skipped]  device is missing a required feature
+    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_none_none_back_none [passed]  color(ssim=0.984549, psnr=28.9857)
       Description: Checks quad light shape, emission, sidedness, and distribution.
-    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_none_none_both_1d [skipped]  device is missing a required feature
+    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_none_none_both_1d [passed]  color(ssim=0.984537, psnr=27.3369)
       Description: Checks quad light shape, emission, sidedness, and distribution.
-    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_none_none_both_2d [skipped]  device is missing a required feature
+    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_none_none_both_2d [passed]  color(ssim=0.984537, psnr=27.3369)
       Description: Checks quad light shape, emission, sidedness, and distribution.
-    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_none_none_both_none [skipped]  device is missing a required feature
+    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_none_none_both_none [passed]  color(ssim=0.984549, psnr=28.9857)
       Description: Checks quad light shape, emission, sidedness, and distribution.
-    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_none_none_front_none [skipped]  device is missing a required feature
+    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_none_none_front_none [passed]  color(ssim=1, psnr=null)
       Description: Checks quad light shape, emission, sidedness, and distribution.
-    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_none_none_none_none [skipped]  device is missing a required feature
+    light/quad/0-0-0.1_0-0.1--1_-0.1-1-0_none_none_none_none_none [passed]  color(ssim=1, psnr=null)
       Description: Checks quad light shape, emission, sidedness, and distribution.
-    light/quad/0-0-0.1_0-0.1--1_none_none_none_none_both_none [skipped]  device is missing a required feature
+    light/quad/0-0-0.1_0-0.1--1_none_none_none_none_both_none [passed]  color(ssim=1, psnr=null)
       Description: Checks quad light shape, emission, sidedness, and distribution.
-    light/quad/0-0-0.1_none_-0.1-1-0_none_none_none_both_none [skipped]  device is missing a required feature
+    light/quad/0-0-0.1_none_-0.1-1-0_none_none_none_both_none [failed]  color(ssim=0.604407, psnr=8.03597)
       Description: Checks quad light shape, emission, sidedness, and distribution.
-    light/quad/none_0-0.1--1_-0.1-1-0_none_none_none_both_none [skipped]  device is missing a required feature
+    light/quad/none_0-0.1--1_-0.1-1-0_none_none_none_both_none [passed]  color(ssim=0.985908, psnr=29.7276)
       Description: Checks quad light shape, emission, sidedness, and distribution.
-    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_0.5_none_none_none_none_none_none [skipped]  device is missing a required feature
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_0.5_none_none_none_none_none_none [passed]  color(ssim=0.992725, psnr=32.0025)
       Description: Checks ring light shape, emission, orientation, and distribution.
-    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_1.1_none_none_none_none_none [skipped]  device is missing a required feature
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_1.1_none_none_none_none_none [passed]  color(ssim=0.854503, psnr=22.8864)
       Description: Checks ring light shape, emission, orientation, and distribution.
-    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_none_0.6_none_none_none_none [skipped]  device is missing a required feature
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_none_0.6_none_none_none_none [passed]  color(ssim=0.896623, psnr=23.9605)
       Description: Checks ring light shape, emission, orientation, and distribution.
-    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_none_none_0.4_none_none_none [skipped]  device is missing a required feature
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_none_none_0.4_none_none_none [passed]  color(ssim=0.870152, psnr=25.0857)
       Description: Checks ring light shape, emission, orientation, and distribution.
-    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_none_none_none_0.2_none_none [skipped]  device is missing a required feature
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_none_none_none_0.2_none_none [passed]  color(ssim=0.871403, psnr=28.3984)
       Description: Checks ring light shape, emission, orientation, and distribution.
-    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_none_none_none_none_0.7071-0.7071-0_none [skipped]  device is missing a required feature
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_none_none_none_none_0.7071-0.7071-0_none [passed]  color(ssim=0.909212, psnr=23.9011)
       Description: Checks ring light shape, emission, orientation, and distribution.
-    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_none_none_none_none_none_1d [skipped]  device is missing a required feature
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_none_none_none_none_none_1d [passed]  color(ssim=0.955328, psnr=24.6371)
       Description: Checks ring light shape, emission, orientation, and distribution.
-    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_none_none_none_none_none_2d [skipped]  device is missing a required feature
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_none_none_none_none_none_2d [passed]  color(ssim=0.951034, psnr=24.4396)
       Description: Checks ring light shape, emission, orientation, and distribution.
-    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_none_none_none_none_none_none [skipped]  device is missing a required feature
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_0.15_none_none_none_none_none_none_none [passed]  color(ssim=0.909212, psnr=23.9011)
       Description: Checks ring light shape, emission, orientation, and distribution.
-    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_none_none_none_none_none_none_none_none [skipped]  device is missing a required feature
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_0.3_none_none_none_none_none_none_none_none [passed]  color(ssim=0.905805, psnr=20.1318)
       Description: Checks ring light shape, emission, orientation, and distribution.
-    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_none_0.15_none_none_none_none_none_none_none [skipped]  device is missing a required feature
+    light/ring/0.2-0.2-0.1_0--0.20601--0.97855_none_0.15_none_none_none_none_none_none_none [passed]  color(ssim=0.85412, psnr=24.5873)
       Description: Checks ring light shape, emission, orientation, and distribution.
-    light/ring/0.2-0.2-0.1_none_0.3_0.15_none_none_none_none_none_none_none [skipped]  device is missing a required feature
+    light/ring/0.2-0.2-0.1_none_0.3_0.15_none_none_none_none_none_none_none [passed]  color(ssim=0.874139, psnr=24.1541)
       Description: Checks ring light shape, emission, orientation, and distribution.
-    light/ring/none_0--0.20601--0.97855_0.3_0.15_none_none_none_none_none_none_none [skipped]  device is missing a required feature
+    light/ring/none_0--0.20601--0.97855_0.3_0.15_none_none_none_none_none_none_none [passed]  color(ssim=0.865644, psnr=22.8848)
       Description: Checks ring light shape, emission, orientation, and distribution.
-    light/spot/0.3-0.3-0.3_0--0.242536--0.970143_0.5_none_none_none [passed]  color(ssim=0.999681, psnr=41.5623)
+    light/spot/0.3-0.3-0.3_0--0.242536--0.970143_0.5_none_none_none [passed]  color(ssim=0.999074, psnr=40.1279)
       Description: Checks spot light placement, cone angles, intensity, and power.
     light/spot/0.5-0.5-0.5_0--0.242536--0.970143_0.5_1.1_none_none [passed]  color(ssim=1, psnr=null)
       Description: Checks spot light placement, cone angles, intensity, and power.
@@ -86,7 +86,7 @@ CTS report: main-a63d939-lights-halcyon
       Description: Checks spot light placement, cone angles, intensity, and power.
     light/spot/0.5-0.5-0.5_0--0.242536--0.970143_0.5_none_none_none [passed]  color(ssim=1, psnr=null)
       Description: Checks spot light placement, cone angles, intensity, and power.
-    light/spot/0.5-0.5-0.5_0--0.242536--0.970143_none_none_none_none [passed]  color(ssim=0.998829, psnr=46.9486)
+    light/spot/0.5-0.5-0.5_0--0.242536--0.970143_none_none_none_none [passed]  color(ssim=0.954408, psnr=29.6023)
       Description: Checks spot light placement, cone angles, intensity, and power.
     light/spot/0.5-0.5-0.5_0-0--0.970143_0.5_none_none_none [passed]  color(ssim=1, psnr=null)
       Description: Checks spot light placement, cone angles, intensity, and power.
